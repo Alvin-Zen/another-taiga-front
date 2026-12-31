@@ -9,6 +9,7 @@
 3. [`audits/project-will-will-win-ui-audit.md`](audits/project-will-will-win-ui-audit.md) — 真实 Taiga 6 实例的 `better-ui` 实测 DOM/CSSOM 审计
 4. [`architecture/taiga-front-defect-analysis-and-roadmap.md`](architecture/taiga-front-defect-analysis-and-roadmap.md) — 上游前后端缺陷拆解、3 个月 Pre-Mortem 与分阶段路线图
 5. [`adr/0001-tech-stack-and-architecture.md`](adr/0001-tech-stack-and-architecture.md) — 5 大分层技术选型、Steelman 对抗与失效边界
+6. [`design/DESIGN.md`](design/DESIGN.md) — 追平 Linear + 超越 Linear/Plane 的空间栅格、三层双密度令牌、零延迟动效与波次 UI 技能路由宪章
 
 ---
 
@@ -37,6 +38,12 @@
 | 文档 | 摘要 | 状态 |
 | :--- | :--- | :--- |
 | [`0001-tech-stack-and-architecture.md`](adr/0001-tech-stack-and-architecture.md) | 敲定部署拓扑（`nginx:alpine` + `/conf.json`）、传输层（`ky` + `zod`）、状态/实时同步（TanStack Query v5 + `TaigaEventsClient`）、交互引擎与 `better-ui` 设计基础。 | Proposed / Phase 0 |
+
+### `docs/design/` — 空间布局与交互设计宪章
+
+| 文档 | 摘要 | 状态 |
+| :--- | :--- | :--- |
+| [`DESIGN.md`](design/DESIGN.md) | 定义 `100dvh` 紧凑工作台、`[` 折叠侧栏、`44px` 顶栏、双密度 OKLCH 令牌、精确动效参数、4 项超越布局规格与波次 UI 技能路由门禁。 | Active |
 
 ---
 
