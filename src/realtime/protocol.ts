@@ -116,7 +116,7 @@ const RawFrameSchema = z
     routing_key: z.string().min(1).optional(),
     session_id: z.string().nullable().optional(),
     type: z.string().nullable().optional(),
-    data: EventDataSchema.optional(),
+    data: EventDataSchema.nullable().optional(),
   })
   .passthrough();
 

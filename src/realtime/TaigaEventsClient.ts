@@ -385,7 +385,7 @@ export class TaigaEventsClient {
     }
 
     this.transitionTo('AUTHENTICATING');
-    this.sendFrame({
+    const sent = this.sendFrame({
       cmd: 'auth',
       data: {
         token,
@@ -393,7 +393,7 @@ export class TaigaEventsClient {
       },
     });
 
-    if (!this.requireAuthAck) {
+    if (sent && !this.requireAuthAck) {
       this.completeAuthentication();
     }
   }
@@ -407,11 +407,17 @@ export class TaigaEventsClient {
     this.missedHeartbeats = 0;
     this.awaitingPong = false;
 
+    const subscriptionSnapshot = Array.from(this.subscriptions.entries());
     this.transitionTo('OPEN');
 
-    // Re-subscribe all currently active reference-counted routing keys
-    for (const [routingKey, refCount] of this.subscriptions) {
-      if (refCount > 0) {
+    // Guard against re-entrant disconnect() triggered inside onStateChange listeners
+    if (this.getState() !== 'OPEN') {
+      return;
+    }
+
+    // Re-subscribe all routing keys active prior to entering OPEN
+    for (const [routingKey, refCount] of subscriptionSnapshot) {
+      if (refCount > 0 && (this.subscriptions.get(routingKey) ?? 0) > 0) {
         this.sendFrame({
           cmd: 'subscribe',
           routing_key: routingKey,

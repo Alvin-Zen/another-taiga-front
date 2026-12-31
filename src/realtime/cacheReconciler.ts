@@ -25,7 +25,7 @@ export interface RealtimeCacheReconcilerOptions {
     queryKeys: QueryKey[]
   ) => number | null;
   /**
-   * Target emitting native `dragstart` / `dragend` events.
+   * Target emitting native `dragstart` / `dragend` / `drop` / `pointerdown` events.
    * Defaults to `window` when running in a browser environment. Pass `null`
    * to disable global drag listeners.
    */
@@ -133,9 +133,9 @@ export function defaultGetCachedVersion(
  * 1. **Self-echo suppression:** Drops frames where `session_id === localSessionId`.
  * 2. **`version` high-water mark:** Ignores stale/duplicate frames where `eventVersion <= cachedVersion`.
  * 3. **Drag & in-flight mutation deferral:** Queues invalidation keys into a
- *    structurally deduplicated buffer while native dragging (`dragstart`/`dragend`),
- *    manual drag locks, or TanStack Query mutations are in flight, flushing once
- *    all activity settles in a single batched pass.
+ *    structurally deduplicated buffer while native dragging (`dragstart`/`dragend`/`drop`,
+ *    with `pointerdown` broken-drag recovery), manual drag locks, or TanStack Query
+ *    mutations are in flight, flushing once all activity settles in a single batched pass.
  */
 export class RealtimeCacheReconciler {
   private readonly queryClient: QueryClient;
@@ -162,6 +162,20 @@ export class RealtimeCacheReconciler {
   };
 
   private readonly handleDragEnd = (): void => {
+    this.isNativeDragging = false;
+    this.tryFlush();
+  };
+
+  /**
+   * Broken-drag safety net: native HTML5 DnD does not dispatch `pointerdown`
+   * while a drag is active, so receiving one while `isNativeDragging` is true
+   * means the previous drag ended after its source element was unmounted
+   * (e.g., cross-column Kanban move or virtualized list scroll).
+   */
+  private readonly handlePointerDown = (): void => {
+    if (!this.isNativeDragging) {
+      return;
+    }
     this.isNativeDragging = false;
     this.tryFlush();
   };
@@ -197,6 +211,8 @@ export class RealtimeCacheReconciler {
     if (this.dragTarget) {
       this.dragTarget.addEventListener('dragstart', this.handleDragStart);
       this.dragTarget.addEventListener('dragend', this.handleDragEnd);
+      this.dragTarget.addEventListener('drop', this.handleDragEnd);
+      this.dragTarget.addEventListener('pointerdown', this.handlePointerDown);
     }
 
     this.mutationUnsubscribe = this.queryClient.getMutationCache().subscribe((mutationEvent) => {
@@ -213,6 +229,8 @@ export class RealtimeCacheReconciler {
     if (this.dragTarget && this.attached) {
       this.dragTarget.removeEventListener('dragstart', this.handleDragStart);
       this.dragTarget.removeEventListener('dragend', this.handleDragEnd);
+      this.dragTarget.removeEventListener('drop', this.handleDragEnd);
+      this.dragTarget.removeEventListener('pointerdown', this.handlePointerDown);
     }
 
     this.mutationUnsubscribe?.();
@@ -271,9 +289,10 @@ export class RealtimeCacheReconciler {
       return { action: 'dropped', reason: 'no_keys' };
     }
 
-    // Guard 2: `version` high-water-mark check
+    // Guard 2: `version` high-water-mark check (allow `delete` frames carrying final pre-delete version)
     const cachedVersion = this.getCachedVersion(event, this.queryClient, queryKeys);
     if (
+      event.eventType !== 'delete' &&
       typeof event.version === 'number' &&
       typeof cachedVersion === 'number' &&
       event.version <= cachedVersion

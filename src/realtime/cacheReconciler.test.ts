@@ -113,6 +113,16 @@ describe('RealtimeCacheReconciler', () => {
     });
   });
 
+  it('allows delete events carrying the final pre-delete version past the high-water mark', () => {
+    const { queryClient, invalidateSpy, reconciler } = setup();
+
+    queryClient.setQueryData(['projects', 3, 'userstories', 42], { id: 42, version: 5 });
+
+    const res = reconciler.handleEvent(makeEvent({ eventType: 'delete', version: 5 }));
+    expect(res.action).toBe('invalidated');
+    expect(invalidateSpy).toHaveBeenCalledTimes(2);
+  });
+
   it('reads cached high-water mark from paginated envelopes and infinite pages', () => {
     const { queryClient, invalidateSpy, reconciler } = setup();
 
@@ -229,6 +239,90 @@ describe('RealtimeCacheReconciler', () => {
 
     expect(onFlushed).toHaveBeenCalledTimes(1);
     expect(invalidateSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it('ends native drag and flushes on drop even when dragend never bubbles', () => {
+    const onFlushed = vi.fn();
+    const { dragTarget, invalidateSpy, reconciler } = setup({ onFlushed });
+
+    dragTarget.dispatchEvent(new Event('dragstart'));
+    expect(reconciler.isDragging()).toBe(true);
+
+    expect(reconciler.handleEvent(makeEvent({ pk: 42, version: 5 })).action).toBe('deferred');
+    expect(invalidateSpy).not.toHaveBeenCalled();
+
+    // Source node unmounted on cross-column move -> only bubbling `drop` arrives
+    dragTarget.dispatchEvent(new Event('drop'));
+    expect(reconciler.isDragging()).toBe(false);
+    expect(reconciler.getPendingInvalidationKeys()).toEqual([]);
+    expect(invalidateSpy).toHaveBeenCalledTimes(2);
+    expect(onFlushed).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps buffered keys deferred on drop while an optimistic mutation is still in flight', async () => {
+    const onFlushed = vi.fn();
+    const { queryClient, dragTarget, invalidateSpy, reconciler } = setup({ onFlushed });
+
+    dragTarget.dispatchEvent(new Event('dragstart'));
+
+    let resolveMutation!: () => void;
+    const deferred = new Promise<void>((resolve) => {
+      resolveMutation = resolve;
+    });
+    const mutation = queryClient.getMutationCache().build(queryClient, {
+      mutationFn: () => deferred,
+    });
+
+    const mutationPromise = mutation.execute(undefined);
+    reconciler.handleEvent(makeEvent({ pk: 21, version: 4 }));
+
+    // Drop clears native drag flag, but in-flight mutation still holds flush
+    dragTarget.dispatchEvent(new Event('drop'));
+    expect(reconciler.isDragging()).toBe(false);
+    expect(reconciler.isDeferred()).toBe(true);
+    expect(invalidateSpy).not.toHaveBeenCalled();
+    expect(onFlushed).not.toHaveBeenCalled();
+
+    resolveMutation();
+    await mutationPromise;
+
+    expect(reconciler.isDeferred()).toBe(false);
+    expect(onFlushed).toHaveBeenCalledTimes(1);
+    expect(invalidateSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it('recovers from a broken drag on pointerdown and flushes buffered invalidations', () => {
+    const onFlushed = vi.fn();
+    const { dragTarget, invalidateSpy, reconciler } = setup({ onFlushed });
+
+    // pointerdown while not dragging is a no-op
+    dragTarget.dispatchEvent(new Event('pointerdown'));
+    expect(onFlushed).not.toHaveBeenCalled();
+
+    dragTarget.dispatchEvent(new Event('dragstart'));
+    expect(reconciler.isDragging()).toBe(true);
+
+    expect(reconciler.handleEvent(makeEvent({ pk: 88, version: 3 })).action).toBe('deferred');
+    expect(invalidateSpy).not.toHaveBeenCalled();
+
+    // Neither dragend nor drop fired (e.g., virtualized source row unmounted)
+    dragTarget.dispatchEvent(new Event('pointerdown'));
+    expect(reconciler.isDragging()).toBe(false);
+    expect(reconciler.getPendingInvalidationKeys()).toEqual([]);
+    expect(invalidateSpy).toHaveBeenCalledTimes(2);
+    expect(onFlushed).toHaveBeenCalledTimes(1);
+  });
+
+  it('removes drop and pointerdown listeners on destroy()', () => {
+    const { dragTarget, reconciler } = setup();
+    const removeSpy = vi.spyOn(dragTarget, 'removeEventListener');
+
+    reconciler.destroy();
+
+    const removedTypes = removeSpy.mock.calls.map(([eventType]) => eventType);
+    expect(removedTypes).toEqual(
+      expect.arrayContaining(['dragstart', 'dragend', 'drop', 'pointerdown'])
+    );
   });
 
   it('supports idempotent programmatic beginDrag() locks and binds cleanly to TaigaEventsClient', () => {

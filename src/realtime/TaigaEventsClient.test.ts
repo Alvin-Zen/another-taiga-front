@@ -395,4 +395,63 @@ describe('TaigaEventsClient', () => {
     oldSocket.simulateClose();
     expect(onEvent).not.toHaveBeenCalled();
   });
+
+  it('guards against failed auth send and re-entrant state listeners during OPEN transition', () => {
+    // Failed auth send must not enter OPEN
+    const failClient = createClient().client;
+    failClient.connect();
+    const failSocket = sockets[0];
+    vi.spyOn(failSocket, 'send').mockImplementation(() => {
+      throw new Error('socket_broken');
+    });
+    failSocket.simulateOpen();
+    expect(failClient.getState()).toBe('AUTHENTICATING');
+    failClient.disconnect();
+
+    // Re-entrant subscribe() inside onStateChange('OPEN') must not send duplicate subscribe
+    const key1 = buildProjectRoutingKey(1, 'userstories');
+    const key2 = buildProjectRoutingKey(2, 'tasks');
+    const disposeKey2Ref: { current: (() => void) | null } = { current: null };
+    const clientRef: { current: TaigaEventsClient | null } = { current: null };
+    const { client: reentrantClient } = createClient({
+      onStateChange: (state) => {
+        if (state === 'OPEN') {
+          disposeKey2Ref.current = clientRef.current?.subscribe(key2) ?? null;
+        }
+      },
+    });
+    clientRef.current = reentrantClient;
+    reentrantClient.subscribe(key1);
+    reentrantClient.connect();
+    const okSocket = sockets[1];
+    okSocket.simulateOpen();
+
+    const subKeys = okSocket.sentFrames
+      .filter((f): f is { cmd: 'subscribe'; routing_key: string } => {
+        return typeof f === 'object' && f !== null && (f as { cmd?: string }).cmd === 'subscribe';
+      })
+      .map((f) => f.routing_key);
+    expect(subKeys).toEqual([key2, key1]);
+
+    disposeKey2Ref.current?.();
+    reentrantClient.disconnect();
+
+    // Re-entrant disconnect() inside onStateChange('OPEN') must not leave heartbeat timer running
+    const dcClientRef: { current: TaigaEventsClient | null } = { current: null };
+    const { client: dcClient } = createClient({
+      onStateChange: (state) => {
+        if (state === 'OPEN') {
+          dcClientRef.current?.disconnect();
+        }
+      },
+    });
+    dcClientRef.current = dcClient;
+    dcClient.connect();
+    const dcSocket = sockets[2];
+    dcSocket.simulateOpen();
+    expect(dcClient.getState()).toBe('CLOSED');
+    const sentBeforeAdvance = dcSocket.sentFrames.length;
+    vi.advanceTimersByTime(10_000);
+    expect(dcSocket.sentFrames.length).toBe(sentBeforeAdvance);
+  });
 });

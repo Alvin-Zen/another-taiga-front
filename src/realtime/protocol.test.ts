@@ -30,6 +30,9 @@ describe('protocol helpers', () => {
 
   it('parses pong, auth ack, and normalized entity change frames', () => {
     expect(parseIncomingFrame(JSON.stringify({ cmd: 'pong' }))).toEqual({ kind: 'pong' });
+    expect(parseIncomingFrame(JSON.stringify({ cmd: 'pong', data: null }))).toEqual({
+      kind: 'pong',
+    });
     expect(parseIncomingFrame(JSON.stringify({ cmd: 'auth', ok: true }))).toEqual({
       kind: 'auth_ack',
       ok: true,
