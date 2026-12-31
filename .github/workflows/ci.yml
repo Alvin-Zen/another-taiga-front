@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Build, Craft Gate & Container Verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      IMAGE_TAG: another-taiga-front:ci
+      MAX_COMPRESSED_BYTES: '25000000'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Build static SPA
+        run: npm run build
+
+      - name: Clean-room & DESIGN.md craft gate
+        run: node scripts/verify-clean-room-and-craft.mjs
+
+      - name: Build Docker image
+        run: docker build -t "$IMAGE_TAG" .
+
+      - name: Verify compressed image size (< 25 MB)
+        run: |
+          set -o pipefail
+          COMPRESSED_BYTES="$(docker save "$IMAGE_TAG" | gzip -c | wc -c)"
+          echo "Compressed image size: ${COMPRESSED_BYTES} bytes (limit: ${MAX_COMPRESSED_BYTES} bytes)"
+          if [ "$COMPRESSED_BYTES" -ge "$MAX_COMPRESSED_BYTES" ]; then
+            echo "ERROR: Compressed image exceeds 25 MB budget!" >&2
+            exit 1
+          fi
+
+      - name: Verify container runtime contracts
+        run: ./scripts/verify-container.sh "$IMAGE_TAG"
