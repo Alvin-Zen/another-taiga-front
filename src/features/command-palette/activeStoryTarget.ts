@@ -59,6 +59,19 @@ export function isEditableTarget(target: EventTarget | null): boolean {
   return false;
 }
 
+const OVERLAY_ROLE_SELECTOR =
+  '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]';
+
+/**
+ * Returns true when focus/target sits inside another modal dialog, alertdialog,
+ * menu, or listbox so background global shortcuts and Escape do not cascade.
+ */
+export function isInsideModalOrMenuRole(target: EventTarget | null): boolean {
+  const el = asElement(target);
+  if (!el || typeof el.closest !== 'function') return false;
+  return Boolean(el.closest(OVERLAY_ROLE_SELECTOR));
+}
+
 /**
  * Returns true when a key event comes from a native interactive control where
  * Space/Enter should retain native activation instead of triggering Peek/Detail.

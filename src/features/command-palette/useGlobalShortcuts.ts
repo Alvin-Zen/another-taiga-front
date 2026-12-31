@@ -5,6 +5,7 @@ import {
   hasDisallowedModifier,
   isCommandPaletteShortcut,
   isEditableTarget,
+  isInsideModalOrMenuRole,
   isNativeInteractiveControl,
   resolveActiveStoryTarget,
 } from './activeStoryTarget';
@@ -115,9 +116,18 @@ export function useGlobalShortcuts(
       // Skip IME composition events
       if (event.isComposing) return;
 
+      // Respect events already consumed by nested popovers, menus, dialogs, or editors
+      if (event.defaultPrevented) return;
+
       // When modal overlays (Command Palette or Shortcuts Help) are open,
       // let Radix Dialog handle Escape and internal navigation.
       if (opts.isPaletteOpen || opts.isHelpOpen) {
+        return;
+      }
+
+      // Avoid cascading Escape or background single-key shortcuts when focus sits
+      // inside another dialog, alertdialog, menu, or listbox.
+      if (isInsideModalOrMenuRole(event.target)) {
         return;
       }
 
@@ -139,26 +149,34 @@ export function useGlobalShortcuts(
 
       // `?` (typically Shift + /) opens the shortcuts cheat sheet
       if (key === '?') {
-        event.preventDefault();
-        opts.onToggleHelp?.();
+        if (opts.onToggleHelp) {
+          event.preventDefault();
+          opts.onToggleHelp();
+        }
         return;
       }
 
       if (key === '[') {
-        event.preventDefault();
-        opts.onToggleSidebar?.();
+        if (opts.onToggleSidebar) {
+          event.preventDefault();
+          opts.onToggleSidebar();
+        }
         return;
       }
 
       if (lowerKey === 'c') {
-        event.preventDefault();
-        opts.onCreateStory?.();
+        if (opts.onCreateStory) {
+          event.preventDefault();
+          opts.onCreateStory();
+        }
         return;
       }
 
       if (lowerKey === 'f' || key === '/') {
-        event.preventDefault();
-        opts.onFocusFilter?.();
+        if (opts.onFocusFilter) {
+          event.preventDefault();
+          opts.onFocusFilter();
+        }
         return;
       }
 

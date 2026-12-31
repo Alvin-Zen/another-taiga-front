@@ -162,6 +162,31 @@ describe('CommandPalette', () => {
     expect(css).toContain('@media (prefers-reduced-motion: reduce)');
     expect(css).not.toMatch(/transition:\s*all\b/i);
     expect(css).not.toContain('100' + 'vw');
+
+    // Reduced-motion contract: open states must fade in, closed states must fade out
+    const reducedBlockMatch = css.match(/@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{([\s\S]*)\}\s*$/);
+    expect(reducedBlockMatch).not.toBeNull();
+    const reducedBlock = reducedBlockMatch![1];
+    expect(reducedBlock).toMatch(
+      /\.cp-help-shell\[data-state='open'\]\s*\{[^}]*animation-name:\s*cp-reduced-fade-in\s*;/
+    );
+    expect(reducedBlock).toMatch(
+      /\.cp-overlay\[data-state='closed'\][\s\S]*?\.cp-dialog-shell\[data-state='closed'\][\s\S]*?\.cp-help-shell\[data-state='closed'\][\s\S]*?animation-name:\s*cp-reduced-fade-out\s*;/
+    );
+    expect(reducedBlock).toMatch(
+      /@keyframes\s+cp-reduced-fade-in\s*\{\s*from\s*\{\s*opacity:\s*0;\s*\}\s*to\s*\{\s*opacity:\s*1;\s*\}\s*\}/
+    );
+    expect(reducedBlock).toMatch(
+      /@keyframes\s+cp-reduced-fade-out\s*\{\s*from\s*\{\s*opacity:\s*1;\s*\}\s*to\s*\{\s*opacity:\s*0;\s*\}\s*\}/
+    );
+    expect(reducedBlock).not.toMatch(
+      /\.cp-help-shell\[data-state='open'\][^}]*cp-reduced-fade-out/
+    );
+
+    // RTL centering contract: do not mix logical inset-inline-start: 50% with physical translateX(-50%)
+    expect(css).not.toContain('inset-inline-start: 50%');
+    expect(css).not.toContain('translateX(-50%)');
+    expect(css).not.toContain('translate(-50%, -50%)');
   });
 });
 

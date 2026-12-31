@@ -28,8 +28,8 @@
 
   position: fixed;
   inset-block-start: min(16vh, 9rem);
-  inset-inline-start: 50%;
-  transform: translateX(-50%);
+  inset-inline: 0;
+  margin-inline: auto;
   z-index: 70;
   width: min(640px, calc(100% - 2rem));
   max-height: min(560px, calc(100dvh - 4rem));
@@ -61,7 +61,7 @@
   animation: none;
   transition: none;
   opacity: 1;
-  transform: translateX(-50%) scale(1);
+  transform: scale(1);
 }
 
 .cp-dialog-shell[data-state='closed'] {
@@ -71,11 +71,11 @@
 @keyframes cp-palette-exit {
   from {
     opacity: 1;
-    transform: translateX(-50%) scale(1);
+    transform: scale(1);
   }
   to {
     opacity: 0;
-    transform: translateX(-50%) scale(0.97);
+    transform: scale(0.97);
   }
 }
 
@@ -95,9 +95,10 @@
   --cp-radius-outer: calc(var(--cp-radius-inner) + var(--cp-pad) + 1px);
 
   position: fixed;
-  inset-block-start: 50%;
-  inset-inline-start: 50%;
-  transform: translate(-50%, -50%);
+  top: 50%;
+  inset-inline: 0;
+  margin-inline: auto;
+  transform: translateY(-50%);
   z-index: 70;
   width: min(620px, calc(100% - 2rem));
   max-height: min(640px, calc(100dvh - 3rem));
@@ -135,22 +136,22 @@
 @keyframes cp-modal-enter {
   from {
     opacity: 0;
-    transform: translate(-50%, -50%) scale(0.98);
+    transform: translateY(-50%) scale(0.98);
   }
   to {
     opacity: 1;
-    transform: translate(-50%, -50%) scale(1);
+    transform: translateY(-50%) scale(1);
   }
 }
 
 @keyframes cp-modal-exit {
   from {
     opacity: 1;
-    transform: translate(-50%, -50%) scale(1);
+    transform: translateY(-50%) scale(1);
   }
   to {
     opacity: 0;
-    transform: translate(-50%, -50%) scale(0.99);
+    transform: translateY(-50%) scale(0.99);
   }
 }
 
@@ -465,15 +466,28 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .cp-overlay[data-state='closed'],
-  .cp-dialog-shell[data-state='closed'],
-  .cp-help-shell[data-state='open'],
-  .cp-help-shell[data-state='closed'] {
+  .cp-help-shell[data-state='open'] {
     animation-duration: 120ms;
-    animation-name: cp-reduced-fade;
+    animation-name: cp-reduced-fade-in;
   }
 
-  @keyframes cp-reduced-fade {
+  .cp-overlay[data-state='closed'],
+  .cp-dialog-shell[data-state='closed'],
+  .cp-help-shell[data-state='closed'] {
+    animation-duration: 120ms;
+    animation-name: cp-reduced-fade-out;
+  }
+
+  @keyframes cp-reduced-fade-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+
+  @keyframes cp-reduced-fade-out {
     from {
       opacity: 1;
     }

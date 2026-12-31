@@ -1,4 +1,4 @@
-import { act, fireEvent, renderHook } from '@testing-library/react';
+import { act, cleanup, fireEvent, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   computeNextCursorRef,
@@ -77,6 +77,7 @@ describe('activeStoryTarget helpers', () => {
 
 describe('useGlobalShortcuts', () => {
   afterEach(() => {
+    cleanup();
     document.body.innerHTML = '';
     delete document.documentElement.dataset.theme;
   });
@@ -306,6 +307,81 @@ describe('useGlobalShortcuts', () => {
     dispatchKey(document.body, 'Escape');
     expect(onCreateStory).not.toHaveBeenCalled();
     expect(onEscape).not.toHaveBeenCalled();
+  });
+
+  it('ignores Escape and single-key shortcuts when event.defaultPrevented is already true', () => {
+    const onEscape = vi.fn();
+    const onCreateStory = vi.fn();
+    const onQuickEdit = vi.fn();
+    const onTogglePalette = vi.fn();
+
+    renderHook(() =>
+      useGlobalShortcuts({
+        visibleRefs: [10],
+        cursorRef: 10,
+        onEscape,
+        onCreateStory,
+        onQuickEdit,
+        onTogglePalette,
+      })
+    );
+
+    const inner = document.createElement('div');
+    document.body.appendChild(inner);
+
+    const consume = (event: Event) => {
+      event.preventDefault();
+    };
+    inner.addEventListener('keydown', consume);
+
+    const escapeEvent = dispatchKey(inner, 'Escape');
+    expect(escapeEvent.defaultPrevented).toBe(true);
+    dispatchKey(inner, 'c');
+    dispatchKey(inner, 's');
+
+    expect(onEscape).not.toHaveBeenCalled();
+    expect(onCreateStory).not.toHaveBeenCalled();
+    expect(onQuickEdit).not.toHaveBeenCalled();
+
+    // Cmd/Ctrl+K remains globally accessible even if an inner handler prevented default
+    dispatchKey(inner, 'k', { ctrlKey: true });
+    expect(onTogglePalette).toHaveBeenCalledTimes(1);
+  });
+
+  it('suppresses Escape and single-key shortcuts when focus is inside dialog, alertdialog, menu, or listbox roles', () => {
+    const onEscape = vi.fn();
+    const onCreateStory = vi.fn();
+    const onQuickEdit = vi.fn();
+    const onToggleHelp = vi.fn();
+
+    renderHook(() =>
+      useGlobalShortcuts({
+        visibleRefs: [10],
+        cursorRef: 10,
+        onEscape,
+        onCreateStory,
+        onQuickEdit,
+        onToggleHelp,
+      })
+    );
+
+    for (const role of ['dialog', 'alertdialog', 'menu', 'listbox']) {
+      const container = document.createElement('div');
+      container.setAttribute('role', role);
+      const child = document.createElement('span');
+      container.appendChild(child);
+      document.body.appendChild(container);
+
+      dispatchKey(child, 'Escape');
+      dispatchKey(child, 'c');
+      dispatchKey(child, 's');
+      dispatchKey(child, '?', { shiftKey: true });
+    }
+
+    expect(onEscape).not.toHaveBeenCalled();
+    expect(onCreateStory).not.toHaveBeenCalled();
+    expect(onQuickEdit).not.toHaveBeenCalled();
+    expect(onToggleHelp).not.toHaveBeenCalled();
   });
 });
 
