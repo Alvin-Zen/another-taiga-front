@@ -9,7 +9,11 @@ import {
 import { useI18n } from '../../../i18n';
 import '../epics.css';
 import { computeEpicProgress, computeThreeWayOccDiff } from '../progress';
-import { isEditableTarget } from '../shortcuts';
+import {
+  isEditableTarget,
+  isInteractiveActivatableTarget,
+  isOverlayTarget,
+} from '../shortcuts';
 import {
   isEpicOccConflictError,
   type Epic,
@@ -22,6 +26,15 @@ import {
 } from '../types';
 import { EpicFormDialog } from './EpicFormDialog';
 import { EpicRow } from './EpicRow';
+
+function mergePatchedEpic(existing: Epic, updated: Epic): Epic {
+  if (existing.id !== updated.id) return existing;
+  return {
+    ...updated,
+    relatedStoryIds:
+      updated.relatedStoryIds.length > 0 ? updated.relatedStoryIds : existing.relatedStoryIds,
+  };
+}
 
 export interface EpicsWorkspaceProps {
   project: EpicsProject;
@@ -87,19 +100,19 @@ export function EpicsWorkspace({
 
   const toggleExpand = useCallback(
     (epic: Epic) => {
+      const willExpand = !expandedIds.has(epic.id);
       setExpandedIds((prev) => {
         const next = new Set(prev);
-        if (next.has(epic.id)) {
-          next.delete(epic.id);
-          adapter?.onPeekChange?.(null);
-        } else {
+        if (willExpand) {
           next.add(epic.id);
-          adapter?.onPeekChange?.(`epic-${epic.ref}`);
+        } else {
+          next.delete(epic.id);
         }
         return next;
       });
+      adapter?.onPeekChange?.(willExpand ? `epic-${epic.ref}` : null);
     },
-    [adapter]
+    [adapter, expandedIds]
   );
 
   const applyEpicUpdate = useCallback(
@@ -119,7 +132,7 @@ export function EpicsWorkspace({
 
       try {
         const updated = await adapter.patchEpic(baseEpic.id, patch, baseEpic.version, baseEpic);
-        setEpics((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+        setEpics((prev) => prev.map((item) => mergePatchedEpic(item, updated)));
         return true;
       } catch (error) {
         if (isEpicOccConflictError(error)) {
@@ -135,7 +148,7 @@ export function EpicsWorkspace({
               error.latestServer.version,
               error.latestServer
             );
-            setEpics((prev) => prev.map((item) => (item.id === rebased.id ? rebased : item)));
+            setEpics((prev) => prev.map((item) => mergePatchedEpic(item, rebased)));
             setNotice(t('epics.form.rebasedNotice'));
             return true;
           }
@@ -219,19 +232,35 @@ export function EpicsWorkspace({
       };
       const latest = occConflict.latestServer;
       setOccConflict(null);
-      await applyEpicUpdate(latest, mergedPatch);
-      setFormState({ open: false, mode: 'edit', epic: null });
+      try {
+        await applyEpicUpdate(latest, mergedPatch);
+        setFormState({ open: false, mode: 'edit', epic: null });
+      } catch {
+        setNotice(t('epics.form.saveError'));
+      }
     },
-    [applyEpicUpdate, occConflict]
+    [applyEpicUpdate, occConflict, t]
   );
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (event.isComposing || event.defaultPrevented) return;
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       if (formState.open || occConflict) return;
-      if (isEditableTarget(event.target)) return;
 
       const key = event.key.toLowerCase();
+      if (key === 'escape') {
+        if (openPicker) {
+          setOpenPicker(null);
+          return;
+        }
+        if (isEditableTarget(event.target) || isOverlayTarget(event.target)) return;
+        adapter?.onPeekChange?.(null);
+        return;
+      }
+
+      if (isEditableTarget(event.target) || isOverlayTarget(event.target)) return;
+
       if (key === 'f' || key === '/') {
         event.preventDefault();
         searchInputRef.current?.focus();
@@ -241,15 +270,6 @@ export function EpicsWorkspace({
       if (key === 'c') {
         event.preventDefault();
         setFormState({ open: true, mode: 'create', epic: null });
-        return;
-      }
-
-      if (key === 'escape') {
-        if (openPicker) {
-          setOpenPicker(null);
-          return;
-        }
-        adapter?.onPeekChange?.(null);
         return;
       }
 
@@ -274,6 +294,7 @@ export function EpicsWorkspace({
       if (!activeEpic) return;
 
       if (key === ' ') {
+        if (isInteractiveActivatableTarget(event.target)) return;
         event.preventDefault();
         toggleExpand(activeEpic);
         return;
@@ -459,13 +480,15 @@ export function EpicsWorkspace({
           </div>
         ) : (
           <div className="epics-list-card" role="table" aria-label={t('epics.title')}>
-            <div className="epics-header-row epics-grid-cols" role="row">
-              <div role="columnheader">{t('epics.columns.epic')}</div>
-              <div role="columnheader" className="epics-header-progress">
-                {t('epics.columns.progress')}
-              </div>
-              <div role="columnheader" className="epics-header-assignee">
-                {t('epics.columns.assignee')}
+            <div role="rowgroup">
+              <div className="epics-header-row epics-grid-cols" role="row">
+                <div role="columnheader">{t('epics.columns.epic')}</div>
+                <div role="columnheader" className="epics-header-progress">
+                  {t('epics.columns.progress')}
+                </div>
+                <div role="columnheader" className="epics-header-assignee">
+                  {t('epics.columns.assignee')}
+                </div>
               </div>
             </div>
 
@@ -500,10 +523,14 @@ export function EpicsWorkspace({
                     setOpenPicker(kind ? { epicId: epic.id, kind } : null)
                   }
                   onQuickStatusChange={(statusId) => {
-                    void applyEpicUpdate(epic, { status: statusId });
+                    void applyEpicUpdate(epic, { status: statusId }).catch(() => {
+                      setNotice(t('epics.form.saveError'));
+                    });
                   }}
                   onQuickAssigneeChange={(memberId) => {
-                    void applyEpicUpdate(epic, { assignedTo: memberId });
+                    void applyEpicUpdate(epic, { assignedTo: memberId }).catch(() => {
+                      setNotice(t('epics.form.saveError'));
+                    });
                   }}
                   onLinkStory={handleLinkStory}
                   onUnlinkStory={handleUnlinkStory}

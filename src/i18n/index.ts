@@ -41,11 +41,30 @@ export const DEFAULT_RUNTIME_CONFIG: RuntimeConfig = {
 };
 
 /**
+ * Normalizes underscore-separated tags (e.g. `zh_Hans_CN`, `pt_BR`) into BCP-47 hyphenated form.
+ */
+export function normalizeLanguageTag(language: string): string {
+  return language.trim().replace(/_/g, '-');
+}
+
+function createSafeNumberFormatter(
+  language: string,
+  fallbackLocale: LocaleCode
+): Intl.NumberFormat {
+  const candidate = normalizeLanguageTag(language) || fallbackLocale;
+  try {
+    return new Intl.NumberFormat(candidate);
+  } catch {
+    return new Intl.NumberFormat(fallbackLocale);
+  }
+}
+
+/**
  * Resolves any BCP-47 language tag to a supported local dictionary.
  */
 export function resolveLocale(language?: string | null): LocaleCode {
   if (!language) return 'en';
-  const normalized = language.trim().toLowerCase().replace(/_/g, '-');
+  const normalized = normalizeLanguageTag(language).toLowerCase();
   if (
     normalized === 'zh' ||
     normalized === 'zh-cn' ||
@@ -66,7 +85,8 @@ export function syncDocumentDirection(
   language?: string | null,
   doc: Document | undefined = typeof document !== 'undefined' ? document : undefined
 ): TextDirection {
-  const effectiveLanguage = (language?.trim() || config.defaultLanguage || 'en').trim();
+  const effectiveLanguage =
+    normalizeLanguageTag(language?.trim() || config.defaultLanguage || 'en') || 'en';
   const dir: TextDirection = isRtlLanguage(config, effectiveLanguage) ? 'rtl' : 'ltr';
   if (doc?.documentElement) {
     doc.documentElement.setAttribute('dir', dir);
@@ -158,8 +178,11 @@ export function I18nProvider({
     () => initialLanguage ?? config.defaultLanguage ?? 'en'
   );
   const activeLanguage = controlledLanguage ?? internalLanguage;
+  const normalizedLanguage = normalizeLanguageTag(activeLanguage);
   const locale = resolveLocale(activeLanguage);
-  const dir: TextDirection = isRtlLanguage(config, activeLanguage) ? 'rtl' : 'ltr';
+  const dir: TextDirection = isRtlLanguage(config, normalizedLanguage || activeLanguage)
+    ? 'rtl'
+    : 'ltr';
 
   useEffect(() => {
     syncDocumentDirection(config, activeLanguage);
@@ -176,7 +199,7 @@ export function I18nProvider({
   );
 
   const value = useMemo<I18nContextValue>(() => {
-    const numberFormatter = new Intl.NumberFormat(activeLanguage || locale);
+    const numberFormatter = createSafeNumberFormatter(activeLanguage, locale);
     return {
       locale,
       language: activeLanguage,

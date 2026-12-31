@@ -131,7 +131,10 @@ export function EpicFormDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={(event) => void handleSubmit(event)}>
+        <form
+          className="flex min-h-0 flex-1 flex-col overflow-hidden"
+          onSubmit={(event) => void handleSubmit(event)}
+        >
           <DialogBody className="epics-form-grid">
             <div className="epics-field">
               <label className="epics-field-label" htmlFor="epic-subject-input">

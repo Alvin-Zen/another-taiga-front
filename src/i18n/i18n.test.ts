@@ -1,12 +1,17 @@
+import { createElement } from 'react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { RuntimeConfig } from '../config/runtimeConfig';
 import {
   DEFAULT_RUNTIME_CONFIG,
   dictionaries,
   formatStoryCount,
+  I18nProvider,
+  normalizeLanguageTag,
   resolveLocale,
   syncDocumentDirection,
   translate,
+  useI18n,
 } from './index';
 
 function collectLeafEntries(
@@ -80,8 +85,51 @@ describe('i18n dictionaries and parity', () => {
 
 describe('RTL document direction sync', () => {
   afterEach(() => {
+    cleanup();
     document.documentElement.removeAttribute('dir');
     document.documentElement.removeAttribute('lang');
+  });
+
+  it('normalizes underscore tags and does not crash Intl.NumberFormat on invalid or underscore locales', () => {
+    expect(normalizeLanguageTag('zh_Hans_CN')).toBe('zh-Hans-CN');
+    expect(normalizeLanguageTag('zh_CN')).toBe('zh-CN');
+
+    function Probe() {
+      const { locale, formatNumber, t } = useI18n();
+      return createElement(
+        'div',
+        { 'data-testid': 'probe' },
+        createElement('span', { 'data-testid': 'locale' }, locale),
+        createElement('span', { 'data-testid': 'title' }, t('epics.title')),
+        createElement('span', { 'data-testid': 'num' }, formatNumber(1234))
+      );
+    }
+
+    render(
+      createElement(I18nProvider, {
+        initialLanguage: 'zh_Hans_CN',
+        children: createElement(Probe),
+      })
+    );
+    expect(screen.getByTestId('locale')).toHaveTextContent('zh-Hans');
+    expect(screen.getByTestId('title')).toHaveTextContent('史诗');
+    expect(screen.getByTestId('num')).toHaveTextContent('1,234');
+    expect(document.documentElement.getAttribute('lang')).toBe('zh-Hans-CN');
+    expect(document.documentElement.getAttribute('dir')).toBe('ltr');
+
+    cleanup();
+
+    render(
+      createElement(I18nProvider, {
+        initialLanguage: 'invalid_locale_tag',
+        children: createElement(Probe),
+      })
+    );
+    expect(screen.getByTestId('locale')).toHaveTextContent('en');
+    expect(screen.getByTestId('title')).toHaveTextContent('Epics');
+    expect(screen.getByTestId('num')).toHaveTextContent('1,234');
+    expect(document.documentElement.getAttribute('lang')).toBe('invalid-locale-tag');
+    expect(document.documentElement.getAttribute('dir')).toBe('ltr');
   });
 
   it('sets dir="rtl" and lang for ar, fa, and he via isRtlLanguage', () => {
@@ -92,6 +140,9 @@ describe('RTL document direction sync', () => {
       expect(document.documentElement.getAttribute('dir')).toBe('rtl');
       expect(document.documentElement.getAttribute('lang')).toBe(lang);
     }
+
+    expect(syncDocumentDirection({ ...config, rtlLanguages: ['ar', 'ar-EG', 'fa', 'he'] }, 'ar_EG')).toBe('rtl');
+    expect(document.documentElement.getAttribute('lang')).toBe('ar-EG');
   });
 
   it('sets dir="ltr" for en and zh-Hans', () => {

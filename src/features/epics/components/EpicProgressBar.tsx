@@ -18,7 +18,7 @@ export function EpicProgressBar({ progress }: EpicProgressBarProps) {
         });
 
   return (
-    <div className="epics-progress-cell" data-testid="epic-progress">
+    <div className="epics-progress-cell" role="cell" data-testid="epic-progress">
       <div
         className="epics-progress-track"
         role="progressbar"

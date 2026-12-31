@@ -1,3 +1,4 @@
+import { StrictMode } from 'react';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_RUNTIME_CONFIG, I18nProvider } from '../../i18n';
@@ -7,6 +8,7 @@ import {
   computeThreeWayOccDiff,
   createEpicsHttpClient,
   EpicsWorkspace,
+  isEpicOccConflictError,
   type Epic,
   type EpicOccConflictError,
   type EpicsDataAdapter,
@@ -168,6 +170,90 @@ describe('buildRelatedUserStoriesPath & http client', () => {
       'https://project.will-will.win/api/v1/epics/1/related_userstories/104',
       expect.objectContaining({ method: 'DELETE' })
     );
+  });
+
+  it('preserves relatedStoryIds on patchEpic 200 and throws structured OCC_CONFLICT on HTTP 400 version error', async () => {
+    const baseSnapshot = INITIAL_EPICS[0];
+
+    const okFetch = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          id: baseSnapshot.id,
+          ref: baseSnapshot.ref,
+          subject: 'Updated title',
+          description: baseSnapshot.description,
+          color: baseSnapshot.color,
+          status: baseSnapshot.status,
+          assigned_to: baseSnapshot.assignedTo,
+          project: baseSnapshot.project,
+          version: 4,
+          is_blocked: false,
+        }),
+        { status: 200 }
+      )
+    );
+
+    const okClient = createEpicsHttpClient({
+      baseApiUrl: 'https://project.will-will.win/api/v1/',
+      fetchImpl: okFetch,
+    });
+
+    const updated = await okClient.patchEpic(
+      baseSnapshot.id,
+      { subject: 'Updated title' },
+      baseSnapshot.version,
+      baseSnapshot
+    );
+    expect(updated.version).toBe(4);
+    expect(updated.relatedStoryIds).toEqual(baseSnapshot.relatedStoryIds);
+
+    const conflictFetch = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ version: ['Version does not match'] }), { status: 400 })
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            id: baseSnapshot.id,
+            ref: baseSnapshot.ref,
+            subject: 'Remote conflicting title',
+            description: baseSnapshot.description,
+            color: baseSnapshot.color,
+            status: baseSnapshot.status,
+            assigned_to: baseSnapshot.assignedTo,
+            project: baseSnapshot.project,
+            version: 5,
+            is_blocked: false,
+          }),
+          { status: 200 }
+        )
+      );
+
+    const conflictClient = createEpicsHttpClient({
+      baseApiUrl: 'https://project.will-will.win/api/v1/',
+      fetchImpl: conflictFetch,
+    });
+
+    let caught: unknown;
+    try {
+      await conflictClient.patchEpic(
+        baseSnapshot.id,
+        { subject: 'Local conflicting title' },
+        baseSnapshot.version,
+        baseSnapshot
+      );
+    } catch (error) {
+      caught = error;
+    }
+
+    expect(isEpicOccConflictError(caught)).toBe(true);
+    const occError = caught as EpicOccConflictError;
+    expect(occError.localVersion).toBe(3);
+    expect(occError.serverVersion).toBe(5);
+    expect(occError.overlappingKeys).toEqual(['subject']);
+    expect(occError.latestServer.subject).toBe('Remote conflicting title');
+    expect(occError.latestServer.relatedStoryIds).toEqual(baseSnapshot.relatedStoryIds);
   });
 });
 
@@ -339,5 +425,166 @@ describe('EpicsWorkspace', () => {
     const expandBtns = screen.getAllByRole('button', { name: /Expand related stories for #7/i });
     const chevronSvg = expandBtns[0].querySelector('svg');
     expect(chevronSvg?.getAttribute('class')).toContain('rtl:-scale-x-100');
+  });
+
+  it('respects native button Space activation, isComposing, defaultPrevented, and overlay bypass', () => {
+    const onPeekChange = vi.fn();
+    render(
+      <I18nProvider initialLanguage="en">
+        <EpicsWorkspace
+          project={PROJECT}
+          initialEpics={INITIAL_EPICS}
+          adapter={{ onPeekChange }}
+        />
+        <div role="dialog" aria-label="External dialog">
+          <button type="button">Dialog action</button>
+        </div>
+        <div role="listbox" aria-label="External listbox">
+          <button type="button" role="option" aria-selected="false">
+            Listbox option
+          </button>
+        </div>
+      </I18nProvider>
+    );
+
+    const comfortableBtn = screen.getByRole('button', { name: 'Comfortable' });
+    comfortableBtn.focus();
+    const spaceOnButton = new KeyboardEvent('keydown', {
+      key: ' ',
+      bubbles: true,
+      cancelable: true,
+    });
+    comfortableBtn.dispatchEvent(spaceOnButton);
+    expect(spaceOnButton.defaultPrevented).toBe(false);
+    expect(onPeekChange).not.toHaveBeenCalled();
+
+    const composingEvt = new KeyboardEvent('keydown', {
+      key: ' ',
+      bubbles: true,
+      cancelable: true,
+      isComposing: true,
+    });
+    window.dispatchEvent(composingEvt);
+    expect(composingEvt.defaultPrevented).toBe(false);
+    expect(onPeekChange).not.toHaveBeenCalled();
+
+    const preventedEsc = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      bubbles: true,
+      cancelable: true,
+    });
+    preventedEsc.preventDefault();
+    window.dispatchEvent(preventedEsc);
+    expect(onPeekChange).not.toHaveBeenCalled();
+
+    const dialogBtn = screen.getByRole('button', { name: 'Dialog action' });
+    fireEvent.keyDown(dialogBtn, { key: ' ' });
+    fireEvent.keyDown(dialogBtn, { key: 'c' });
+    fireEvent.keyDown(dialogBtn, { key: 's' });
+    expect(onPeekChange).not.toHaveBeenCalled();
+    expect(screen.queryByRole('heading', { name: 'Create epic' })).not.toBeInTheDocument();
+
+    const optionBtn = screen.getByRole('option', { name: 'Listbox option' });
+    fireEvent.keyDown(optionBtn, { key: 'j' });
+    fireEvent.keyDown(optionBtn, { key: ' ' });
+    fireEvent.keyDown(optionBtn, { key: 'Escape' });
+    expect(onPeekChange).not.toHaveBeenCalled();
+  });
+
+  it('keeps setExpandedIds pure under StrictMode and avoids contradictory onPeekChange on title click', () => {
+    const onPeekChange = vi.fn();
+    render(
+      <StrictMode>
+        <I18nProvider initialLanguage="en">
+          <EpicsWorkspace
+            project={PROJECT}
+            initialEpics={INITIAL_EPICS}
+            adapter={{ onPeekChange }}
+          />
+        </I18nProvider>
+      </StrictMode>
+    );
+
+    fireEvent.keyDown(window, { key: ' ' });
+    expect(onPeekChange).toHaveBeenCalledTimes(1);
+    expect(onPeekChange).toHaveBeenLastCalledWith('epic-7');
+
+    onPeekChange.mockClear();
+    const titleBtn = screen.getByRole('button', {
+      name: `Open peek panel for #7 ${INITIAL_EPICS[0].subject}`,
+    });
+    fireEvent.click(titleBtn);
+    expect(onPeekChange).toHaveBeenCalledTimes(1);
+    expect(onPeekChange).toHaveBeenLastCalledWith('epic-7');
+  });
+
+  it('exposes valid ARIA table/rowgroup/cell and picker listbox structure', async () => {
+    render(
+      <I18nProvider initialLanguage="en">
+        <EpicsWorkspace project={PROJECT} initialEpics={INITIAL_EPICS} />
+      </I18nProvider>
+    );
+
+    const table = screen.getByRole('table', { name: 'Epics' });
+    const rowgroups = within(table).getAllByRole('rowgroup');
+    expect(rowgroups.length).toBeGreaterThanOrEqual(2);
+
+    const firstDataRow = within(rowgroups[1]).getByRole('row');
+    expect(firstDataRow).not.toHaveAttribute('aria-expanded');
+    expect(within(firstDataRow).getAllByRole('cell')).toHaveLength(3);
+
+    // Expand related panel and verify it stays a valid row/cell inside rowgroup
+    fireEvent.keyDown(window, { key: ' ' });
+    expect(within(rowgroups[1]).getAllByRole('row')).toHaveLength(2);
+    const panel = screen.getByTestId('epic-related-panel-1');
+    expect(panel).toHaveAttribute('role', 'cell');
+
+    // Open status picker and verify listbox only contains option children
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: `Change status for #7 ${INITIAL_EPICS[0].subject}`,
+      })
+    );
+    const listbox = await screen.findByRole('listbox', { name: 'Set status' });
+    expect(listbox.querySelector('input')).toBeNull();
+    for (const child of Array.from(listbox.children)) {
+      expect(child.getAttribute('role')).toBe('option');
+    }
+  });
+
+  it('defensively preserves relatedStoryIds when patchEpic returns empty relatedStoryIds', async () => {
+    const patchEpic = vi
+      .fn<NonNullable<EpicsDataAdapter['patchEpic']>>()
+      .mockImplementation(async (_epicId, patch, expectedVersion, baseSnapshot) => ({
+        ...baseSnapshot,
+        ...patch,
+        version: expectedVersion + 1,
+        relatedStoryIds: [],
+      }));
+
+    render(
+      <I18nProvider initialLanguage="en">
+        <EpicsWorkspace
+          project={PROJECT}
+          initialEpics={INITIAL_EPICS}
+          adapter={{ patchEpic }}
+        />
+      </I18nProvider>
+    );
+
+    expect(screen.getAllByTestId('epic-progress-count')[0]).toHaveTextContent('1/3');
+
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: `Edit #7 ${INITIAL_EPICS[0].subject}`,
+      })
+    );
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Renamed epic' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('epic-title-7')).toHaveTextContent('Renamed epic');
+    });
+    expect(screen.getAllByTestId('epic-progress-count')[0]).toHaveTextContent('1/3');
   });
 });

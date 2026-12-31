@@ -59,7 +59,7 @@ export function EpicQuickPicker({
     >
       <PopoverTrigger asChild>{trigger}</PopoverTrigger>
       <PopoverContent align="start" sideOffset={4} className="p-0">
-        <div className="epics-picker-body" role="listbox" aria-label={title}>
+        <div className="epics-picker-body">
           <div className="text-[11px] font-semibold text-[var(--text-secondary)] px-1">
             {title}
           </div>
@@ -72,24 +72,20 @@ export function EpicQuickPicker({
             aria-label={searchPlaceholder}
             autoFocus
           />
-          {allowClear && clearLabel ? (
-            <button
-              type="button"
-              role="option"
-              aria-selected={selectedId === null}
-              className="epics-picker-option"
-              onClick={() => handleSelect(null)}
-            >
-              <span className="truncate">{clearLabel}</span>
-              {selectedId === null ? <Icon icon={Check} size={14} textWeight={600} /> : null}
-            </button>
-          ) : null}
-          {filteredItems.length === 0 ? (
-            <div className="px-2 py-2 text-xs text-[var(--text-muted)]">
-              {t('epics.picker.noMatches')}
-            </div>
-          ) : (
-            filteredItems.map((item) => {
+          <div className="epics-picker-options" role="listbox" aria-label={title}>
+            {allowClear && clearLabel ? (
+              <button
+                type="button"
+                role="option"
+                aria-selected={selectedId === null}
+                className="epics-picker-option"
+                onClick={() => handleSelect(null)}
+              >
+                <span className="truncate">{clearLabel}</span>
+                {selectedId === null ? <Icon icon={Check} size={14} textWeight={600} /> : null}
+              </button>
+            ) : null}
+            {filteredItems.map((item) => {
               const isSelected = selectedId === item.id;
               return (
                 <button
@@ -113,8 +109,13 @@ export function EpicQuickPicker({
                   {isSelected ? <Icon icon={Check} size={14} textWeight={600} /> : null}
                 </button>
               );
-            })
-          )}
+            })}
+          </div>
+          {filteredItems.length === 0 ? (
+            <div className="px-2 py-2 text-xs text-[var(--text-muted)]">
+              {t('epics.picker.noMatches')}
+            </div>
+          ) : null}
         </div>
       </PopoverContent>
     </Popover>

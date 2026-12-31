@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import type { Epic, EpicCreateInput, EpicPatch } from './types';
+import { computeThreeWayOccDiff } from './progress';
+import type { Epic, EpicCreateInput, EpicOccConflictError, EpicPatch } from './types';
 
 /**
  * Clean-room Zod schemas for public Taiga 6 Epics REST contracts:
@@ -152,7 +153,12 @@ export function createEpicsHttpClient(options: EpicsHttpClientOptions) {
       return mapDtoToEpic(TaigaEpicDtoSchema.parse(await res.json()));
     },
 
-    async patchEpic(epicId: number, patch: EpicPatch, expectedVersion: number): Promise<Epic> {
+    async patchEpic(
+      epicId: number,
+      patch: EpicPatch,
+      expectedVersion: number,
+      baseSnapshot?: Epic
+    ): Promise<Epic> {
       const res = await fetchImpl(`${root}/api/v1/epics/${epicId}`, {
         method: 'PATCH',
         headers: buildHeaders(),
@@ -161,11 +167,40 @@ export function createEpicsHttpClient(options: EpicsHttpClientOptions) {
       if (!res.ok) {
         const body: unknown = await res.json().catch(() => null);
         if (isTaigaOccHttpError(res.status, body)) {
-          throw new Error(`OCC_CONFLICT:${epicId}:${expectedVersion}`);
+          const latestRes = await fetchImpl(`${root}/api/v1/epics/${epicId}`, {
+            method: 'GET',
+            headers: buildHeaders(),
+          });
+          if (!latestRes.ok) {
+            throw new Error(
+              `Failed to reload epic #${epicId} after version conflict (HTTP ${latestRes.status})`
+            );
+          }
+          const latestDto = TaigaEpicDtoSchema.parse(await latestRes.json());
+          const latestServer = mapDtoToEpic(latestDto, baseSnapshot?.relatedStoryIds ?? []);
+          const resolvedBase: Epic = baseSnapshot ?? {
+            ...latestServer,
+            version: expectedVersion,
+          };
+          const diff = computeThreeWayOccDiff(resolvedBase, patch, latestServer);
+          const conflictError: EpicOccConflictError = {
+            kind: 'OCC_CONFLICT',
+            epicId,
+            localVersion: expectedVersion,
+            serverVersion: latestServer.version,
+            baseSnapshot: resolvedBase,
+            localPatch: patch,
+            latestServer,
+            overlappingKeys: diff.overlappingKeys,
+          };
+          throw conflictError;
         }
         throw new Error(`Failed to update epic #${epicId} (HTTP ${res.status})`);
       }
-      return mapDtoToEpic(TaigaEpicDtoSchema.parse(await res.json()));
+      return mapDtoToEpic(
+        TaigaEpicDtoSchema.parse(await res.json()),
+        baseSnapshot?.relatedStoryIds ?? []
+      );
     },
   };
 }

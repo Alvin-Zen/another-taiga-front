@@ -162,7 +162,7 @@
   min-height: calc(var(--ep-control-h) - 4px);
   padding-block: 2px;
   padding-inline: 8px;
-  border: 0;
+  border: 1px solid transparent;
   border-radius: var(--ep-radius-control);
   background-color: transparent;
   color: var(--text-secondary);
@@ -274,7 +274,11 @@
   transition-property: background-color, color;
   transition-duration: var(--duration-hover);
   transition-timing-function: var(--ease-out);
-  outline: none;
+}
+
+.epics-row:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
 }
 
 .epics-row[data-active='true'] {
@@ -619,6 +623,12 @@
   background-color: var(--surface-card);
   color: var(--text-primary);
   font-size: var(--text-xs);
+}
+
+.epics-picker-options {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
 .epics-picker-option {

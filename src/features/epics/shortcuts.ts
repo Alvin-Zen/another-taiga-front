@@ -16,3 +16,25 @@ export function isEditableTarget(target: EventTarget | null): boolean {
   }
   return false;
 }
+
+/**
+ * Bypass guard for events originating inside floating overlays (dialogs, menus, listboxes).
+ */
+export function isOverlayTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return Boolean(
+    target.closest('[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]')
+  );
+}
+
+/**
+ * Native and ARIA activatable controls where Space must retain its default activation behavior.
+ */
+export function isInteractiveActivatableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return Boolean(
+    target.closest(
+      'button, a[href], summary, [role="button"], [role="option"], [role="menuitem"], [role="link"]'
+    )
+  );
+}

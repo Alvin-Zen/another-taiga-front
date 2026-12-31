@@ -24,30 +24,43 @@ export function EpicRelatedStoriesPanel({
   const { t, formatNumber } = useI18n();
   const [selectedStoryId, setSelectedStoryId] = useState<string>('');
   const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const handleLink = async () => {
     const parsedId = Number(selectedStoryId);
     if (!Number.isFinite(parsedId) || parsedId <= 0) return;
+    setActionError(null);
     setBusy(true);
     try {
       await onLinkStory(epicId, parsedId);
       setSelectedStoryId('');
+    } catch {
+      setActionError(t('epics.form.saveError'));
     } finally {
       setBusy(false);
     }
   };
 
   const handleUnlink = async (storyId: number) => {
+    setActionError(null);
     setBusy(true);
     try {
       await onUnlinkStory(epicId, storyId);
+    } catch {
+      setActionError(t('epics.form.saveError'));
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <div className="epics-related-panel" data-testid={`epic-related-panel-${epicId}`}>
+    <div role="row">
+      <div
+        role="cell"
+        aria-colspan={3}
+        className="epics-related-panel"
+        data-testid={`epic-related-panel-${epicId}`}
+      >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="epics-related-heading">
           {t('epics.related.heading')}
@@ -134,6 +147,12 @@ export function EpicRelatedStoriesPanel({
             </Button>
           </>
         )}
+      </div>
+      {actionError ? (
+        <p className="epics-field-error" role="alert">
+          {actionError}
+        </p>
+      ) : null}
       </div>
     </div>
   );

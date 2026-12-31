@@ -67,6 +67,7 @@ export function EpicRow({
   return (
     <div
       className="epics-row-wrapper"
+      role="rowgroup"
       data-epic-ref={epic.ref}
       data-epic-id={epic.id}
       onMouseEnter={onFocusRow}
@@ -75,12 +76,11 @@ export function EpicRow({
         className="epics-row epics-grid-cols"
         role="row"
         tabIndex={0}
-        aria-expanded={isExpanded}
         data-active={isActive ? 'true' : 'false'}
         onFocus={onFocusRow}
       >
         {/* Leading Identifying Zone: Color dot -> #ref -> Status Icon -> Full Flexible Title */}
-        <div className="epics-leading-zone">
+        <div className="epics-leading-zone" role="cell">
           <button
             type="button"
             className="epics-expand-btn"
@@ -145,8 +145,11 @@ export function EpicRow({
             aria-label={t('epics.row.openPeek', { epic: epicLabel })}
             title={epic.subject}
             onClick={() => {
-              onToggleExpand();
-              onOpenPeek();
+              if (!isExpanded) {
+                onToggleExpand();
+              } else {
+                onOpenPeek();
+              }
             }}
           >
             <span className="epics-subject-text" data-testid={`epic-title-${epic.ref}`}>
@@ -166,7 +169,7 @@ export function EpicRow({
         <EpicProgressBar progress={progress} />
 
         {/* Trailing Actions: Assignee Picker + Edit Trigger */}
-        <div className="epics-trailing-actions">
+        <div className="epics-trailing-actions" role="cell">
           <EpicQuickPicker
             open={openPicker === 'assignee'}
             onOpenChange={(next) => onOpenPickerChange(next ? 'assignee' : null)}
