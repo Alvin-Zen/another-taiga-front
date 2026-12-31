@@ -24,6 +24,8 @@ export function SwimlaneHeatmapBar({
 
   return (
     <div
+      role="gridcell"
+      aria-colspan={Math.max(1, columnSpan)}
       className="kanban-collapsed-heatmap-cell"
       style={{ gridColumn: `span ${Math.max(1, columnSpan)}` }}
       data-testid="swimlane-heatmap-bar"

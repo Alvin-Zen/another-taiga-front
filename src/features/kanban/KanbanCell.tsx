@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { dropTargetForElements } from '@atlaskit/pragmatic-drag-and-drop/element/adapter';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { KanbanCard } from './KanbanCard';
+import { getCellKey } from './kanbanUtils';
 import type {
   DropCellData,
   KanbanDensity,
@@ -16,16 +17,20 @@ export interface KanbanCellProps {
   swimlane: SwimlaneRowDescriptor;
   status: KanbanStatus;
   stories: readonly KanbanUserStory[];
-  density: KanbanDensity;
+  density?: KanbanDensity;
+  dir?: 'ltr' | 'rtl';
+  portalContainer?: HTMLElement | null;
   membersById: ReadonlyMap<number, KanbanMember>;
   statuses: readonly KanbanStatus[];
   swimlaneRows: readonly SwimlaneRowDescriptor[];
   activeStoryRef: number | null;
+  tabStopStoryRef: number | null;
   onPointerHover: (ref: number | null) => void;
   onFocusCard: (ref: number) => void;
   onTogglePeek: (ref: number) => void;
   onMoveIntent: (intent: StoryMoveIntent, announceLabel: string) => void;
   registerCardRef: (ref: number, el: HTMLElement | null) => void;
+  registerCellScroller?: (cellKey: string, scroller: ((storyRef: number) => void) | null) => void;
 }
 
 const VIRTUALIZATION_THRESHOLD = 12;
@@ -39,28 +44,55 @@ export function KanbanCell({
   status,
   stories,
   density,
+  dir,
+  portalContainer,
   membersById,
   statuses,
   swimlaneRows,
   activeStoryRef,
+  tabStopStoryRef,
   onPointerHover,
   onFocusCard,
   onTogglePeek,
   onMoveIntent,
   registerCardRef,
+  registerCellScroller,
 }: KanbanCellProps) {
   const cellRef = useRef<HTMLDivElement | null>(null);
+  const storiesRef = useRef(stories);
   const [isDragOver, setIsDragOver] = useState(false);
 
-  const estimatedRowHeight = density === 'comfortable' ? 98 : 80;
+  useEffect(() => {
+    storiesRef.current = stories;
+  }, [stories]);
+
+  const effectiveDensity: KanbanDensity = density ?? 'compact';
+  const estimatedRowHeight = effectiveDensity === 'comfortable' ? 98 : 80;
 
   const virtualizer = useVirtualizer({
     count: stories.length,
     getScrollElement: () => cellRef.current,
+    getItemKey: (index) => stories[index]?.id ?? index,
     estimateSize: () => estimatedRowHeight,
     overscan: 6,
     initialRect: { width: 260, height: 480 },
   });
+
+  useEffect(() => {
+    virtualizer.measure();
+  }, [density, virtualizer]);
+
+  useEffect(() => {
+    if (!registerCellScroller) return;
+    const cellKey = getCellKey(swimlane.id, status.id);
+    registerCellScroller(cellKey, (storyRef: number) => {
+      const idx = storiesRef.current.findIndex((s) => s.ref === storyRef);
+      if (idx >= 0) {
+        virtualizer.scrollToIndex(idx, { align: 'auto' });
+      }
+    });
+    return () => registerCellScroller(cellKey, null);
+  }, [registerCellScroller, swimlane.id, status.id, virtualizer]);
 
   useEffect(() => {
     const el = cellRef.current;
@@ -127,7 +159,10 @@ export function KanbanCell({
                   }
                   statuses={statuses}
                   swimlaneRows={swimlaneRows}
+                  dir={dir}
+                  portalContainer={portalContainer}
                   isActive={activeStoryRef === story.ref}
+                  isTabStop={tabStopStoryRef === story.ref}
                   onPointerHover={onPointerHover}
                   onFocusCard={onFocusCard}
                   onTogglePeek={onTogglePeek}
@@ -154,7 +189,10 @@ export function KanbanCell({
               }
               statuses={statuses}
               swimlaneRows={swimlaneRows}
+              dir={dir}
+              portalContainer={portalContainer}
               isActive={activeStoryRef === story.ref}
+              isTabStop={tabStopStoryRef === story.ref}
               onPointerHover={onPointerHover}
               onFocusCard={onFocusCard}
               onTogglePeek={onTogglePeek}

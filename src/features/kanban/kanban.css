@@ -1,6 +1,7 @@
 /* 2D Swimlane x Status Kanban Board Styles (DESIGN.md §3–§7.1) */
 
-.kanban-root {
+.kanban-root,
+.kanban-popover {
   /* Semantic token fallbacks (overridden cleanly by global theme tokens) */
   --kb-surface-canvas: var(--surface-canvas, oklch(0.985 0.002 260));
   --kb-surface-panel: var(--surface-panel, oklch(0.972 0.003 260));
@@ -42,6 +43,7 @@
   --kb-col-w: 280px;
   --kb-collapsed-h: 36px;
 
+  container-type: inline-size;
   position: relative;
   display: flex;
   flex-direction: column;
@@ -53,7 +55,8 @@
   color: var(--kb-text-primary);
 }
 
-[data-theme='dark'] .kanban-root {
+[data-theme='dark'] .kanban-root,
+[data-theme='dark'] .kanban-popover {
   --kb-surface-canvas: var(--surface-canvas, oklch(0.165 0.01 260));
   --kb-surface-panel: var(--surface-panel, oklch(0.185 0.011 260));
   --kb-surface-card: var(--surface-card, oklch(0.205 0.012 260));
@@ -595,9 +598,28 @@
 }
 
 .kanban-popover[data-state='closed'] {
-  opacity: 0;
-  transform: scale(0.97);
-  transition: opacity 150ms ease-out, transform 150ms ease-out;
+  animation: kanban-popover-out 150ms ease-out forwards;
+  pointer-events: none;
+}
+
+@keyframes kanban-popover-out {
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+
+@keyframes kanban-popover-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
 }
 
 .kanban-popover-title {
@@ -675,11 +697,44 @@
   }
 }
 
+/* Narrow viewport / 200% zoom reflow: prevent sticky rail from clipping cards */
+@media (max-width: 640px) {
+  .kanban-root {
+    --kb-rail-w: 112px;
+    --kb-col-w: 240px;
+  }
+
+  .kanban-corner-cell {
+    inset-inline-start: auto;
+    z-index: 20;
+  }
+
+  .kanban-swimlane-header {
+    position: static;
+  }
+}
+
+@container (max-width: 640px) {
+  .kanban-matrix {
+    --kb-rail-w: 112px;
+    --kb-col-w: 240px;
+  }
+
+  .kanban-corner-cell {
+    inset-inline-start: auto;
+    z-index: 20;
+  }
+
+  .kanban-swimlane-header {
+    position: static;
+  }
+}
+
 /* Reduced motion guard (better-accessibility / better-motion) */
 @media (prefers-reduced-motion: reduce) {
   .kanban-popover[data-state='closed'] {
     transform: none;
-    transition: opacity 120ms ease-out;
+    animation: kanban-popover-fade-out 120ms ease-out forwards;
   }
 
   .kanban-card,

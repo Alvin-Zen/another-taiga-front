@@ -169,6 +169,25 @@ export function applyOptimisticMove(
     return { nextStories: [...stories], orderedTargetIds: [] };
   }
 
+  const isSameCell =
+    intent.fromStatusId === intent.toStatusId &&
+    intent.fromSwimlaneId === intent.toSwimlaneId;
+
+  let insertionIndex = intent.targetIndex;
+  if (isSameCell && intent.targetIndex < Number.MAX_SAFE_INTEGER) {
+    const originalSameCell = stories
+      .filter(
+        (s) =>
+          s.swimlaneId === intent.fromSwimlaneId &&
+          s.statusId === intent.fromStatusId
+      )
+      .sort((a, b) => a.kanbanOrder - b.kanbanOrder || a.id - b.id);
+    const sourceIndex = originalSameCell.findIndex((s) => s.id === intent.storyId);
+    if (sourceIndex !== -1 && sourceIndex < intent.targetIndex) {
+      insertionIndex = intent.targetIndex - 1;
+    }
+  }
+
   const targetBucket = stories
     .filter(
       (s) =>
@@ -178,7 +197,7 @@ export function applyOptimisticMove(
     )
     .sort((a, b) => a.kanbanOrder - b.kanbanOrder || a.id - b.id);
 
-  const clampedIndex = Math.max(0, Math.min(intent.targetIndex, targetBucket.length));
+  const clampedIndex = Math.max(0, Math.min(insertionIndex, targetBucket.length));
   const updatedMovingStory: KanbanUserStory = {
     ...movingStory,
     statusId: intent.toStatusId,
@@ -191,10 +210,6 @@ export function applyOptimisticMove(
   targetBucket.forEach((story, idx) => {
     orderMap.set(story.id, idx + 1);
   });
-
-  const isSameCell =
-    intent.fromStatusId === intent.toStatusId &&
-    intent.fromSwimlaneId === intent.toSwimlaneId;
 
   if (!isSameCell) {
     const sourceBucket = stories

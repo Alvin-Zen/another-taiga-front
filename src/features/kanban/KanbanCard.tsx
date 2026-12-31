@@ -34,7 +34,10 @@ export interface KanbanCardProps {
   assignee: KanbanMember | undefined;
   statuses: readonly KanbanStatus[];
   swimlaneRows: readonly SwimlaneRowDescriptor[];
+  dir?: 'ltr' | 'rtl';
+  portalContainer?: HTMLElement | null;
   isActive: boolean;
+  isTabStop?: boolean;
   onPointerHover: (ref: number | null) => void;
   onFocusCard: (ref: number) => void;
   onTogglePeek: (ref: number) => void;
@@ -50,7 +53,10 @@ export function KanbanCard({
   assignee,
   statuses,
   swimlaneRows,
+  dir,
+  portalContainer,
   isActive,
+  isTabStop,
   onPointerHover,
   onFocusCard,
   onTogglePeek,
@@ -120,7 +126,7 @@ export function KanbanCard({
     <div
       ref={cardRef}
       role="article"
-      tabIndex={isActive ? 0 : -1}
+      tabIndex={isTabStop ?? isActive ? 0 : -1}
       data-story-ref={story.ref}
       data-story-id={story.id}
       data-active={isActive ? 'true' : 'false'}
@@ -222,7 +228,7 @@ export function KanbanCard({
           )}
 
           <div className="kanban-card-actions" data-card-action="true">
-            <DropdownMenu.Root>
+            <DropdownMenu.Root dir={dir}>
               <DropdownMenu.Trigger asChild>
                 <button
                   type="button"
@@ -235,7 +241,7 @@ export function KanbanCard({
                 </button>
               </DropdownMenu.Trigger>
 
-              <DropdownMenu.Portal>
+              <DropdownMenu.Portal container={portalContainer ?? undefined}>
                 <DropdownMenu.Content
                   className="kanban-popover"
                   align="end"
@@ -280,7 +286,7 @@ export function KanbanCard({
                           fromSwimlaneId: story.swimlaneId,
                           toStatusId: story.statusId,
                           toSwimlaneId: story.swimlaneId,
-                          targetIndex: Math.max(0, totalInCell - 1),
+                          targetIndex: Number.MAX_SAFE_INTEGER,
                         },
                         `Moved #${story.ref} to bottom of ${status.name}`
                       )

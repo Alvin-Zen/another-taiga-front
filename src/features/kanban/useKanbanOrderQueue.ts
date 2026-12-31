@@ -1,19 +1,21 @@
 import { useCallback, useEffect, useRef } from 'react';
+import { getCellKey } from './kanbanUtils';
 import type { BulkKanbanOrderPayload } from './types';
 
 export interface UseKanbanOrderQueueOptions {
   projectId: number;
   debounceMs?: number;
   onBulkUpdateOrder?: (payload: BulkKanbanOrderPayload) => Promise<void> | void;
+  onCommit?: (payload: BulkKanbanOrderPayload) => void;
   onStaleResponseIgnored?: (epoch: number) => void;
   onRollback?: (error: unknown, payload: BulkKanbanOrderPayload) => void;
 }
 
 interface PendingBatch {
+  cellKey: string;
   statusId: number;
   swimlaneId: number | null;
   bulkStories: number[];
-  afterUserstoryId?: number;
   clientEpoch: number;
 }
 
@@ -21,30 +23,35 @@ interface PendingBatch {
  * Debounced coalescing queue for `bulk_update_kanban_order`.
  *
  * - Coalesces rapid consecutive moves targeting the same `(swimlaneId, statusId)` cell
- *   into a single debounced request.
- * - Assigns a strictly monotonic `clientEpoch` to every enqueue/dispatch so late,
- *   out-of-order responses never cause cards to jump back to stale positions.
+ *   into a single debounced full-column ordered `bulkStories` request.
+ * - Tracks `clientEpoch` per cell so concurrent cross-cell failures are never masked
+ *   by unrelated cells succeeding, while late out-of-order responses for the same cell
+ *   are ignored safely.
  */
 export function useKanbanOrderQueue({
   projectId,
   debounceMs = 300,
   onBulkUpdateOrder,
+  onCommit,
   onStaleResponseIgnored,
   onRollback,
 }: UseKanbanOrderQueueOptions) {
   const epochRef = useRef(0);
-  const latestCommittedEpochRef = useRef(0);
+  const latestEnqueuedEpochByCellRef = useRef<Map<string, number>>(new Map());
+  const latestCommittedEpochByCellRef = useRef<Map<string, number>>(new Map());
   const pendingByCellRef = useRef<Map<string, PendingBatch>>(new Map());
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const onBulkUpdateRef = useRef(onBulkUpdateOrder);
+  const onCommitRef = useRef(onCommit);
   const onStaleRef = useRef(onStaleResponseIgnored);
   const onRollbackRef = useRef(onRollback);
 
   useEffect(() => {
     onBulkUpdateRef.current = onBulkUpdateOrder;
+    onCommitRef.current = onCommit;
     onStaleRef.current = onStaleResponseIgnored;
     onRollbackRef.current = onRollback;
-  }, [onBulkUpdateOrder, onStaleResponseIgnored, onRollback]);
+  }, [onBulkUpdateOrder, onCommit, onStaleResponseIgnored, onRollback]);
 
   const flush = useCallback(() => {
     if (timerRef.current !== null) {
@@ -67,22 +74,24 @@ export function useKanbanOrderQueue({
         statusId: batch.statusId,
         swimlaneId: batch.swimlaneId,
         bulkStories: batch.bulkStories,
-        afterUserstoryId: batch.afterUserstoryId,
         clientEpoch: batch.clientEpoch,
       };
 
       void Promise.resolve()
         .then(() => handler(payload))
         .then(() => {
-          if (batch.clientEpoch < latestCommittedEpochRef.current) {
+          const latestCommitted = latestCommittedEpochByCellRef.current.get(batch.cellKey) ?? 0;
+          if (batch.clientEpoch < latestCommitted) {
             onStaleRef.current?.(batch.clientEpoch);
             return;
           }
-          latestCommittedEpochRef.current = batch.clientEpoch;
+          latestCommittedEpochByCellRef.current.set(batch.cellKey, batch.clientEpoch);
+          onCommitRef.current?.(payload);
         })
         .catch((error: unknown) => {
-          if (batch.clientEpoch < epochRef.current) {
-            // A newer optimistic intent already superseded this failed batch.
+          const latestEnqueued = latestEnqueuedEpochByCellRef.current.get(batch.cellKey) ?? 0;
+          if (batch.clientEpoch < latestEnqueued) {
+            // A newer optimistic intent for the same cell already superseded this failed batch.
             onStaleRef.current?.(batch.clientEpoch);
             return;
           }
@@ -96,17 +105,17 @@ export function useKanbanOrderQueue({
       statusId: number;
       swimlaneId: number | null;
       bulkStories: number[];
-      afterUserstoryId?: number;
     }): number => {
       const nextEpoch = epochRef.current + 1;
       epochRef.current = nextEpoch;
 
-      const cellKey = `${entry.swimlaneId ?? 'null'}::${entry.statusId}`;
+      const cellKey = getCellKey(entry.swimlaneId, entry.statusId);
+      latestEnqueuedEpochByCellRef.current.set(cellKey, nextEpoch);
       pendingByCellRef.current.set(cellKey, {
+        cellKey,
         statusId: entry.statusId,
         swimlaneId: entry.swimlaneId,
         bulkStories: entry.bulkStories,
-        afterUserstoryId: entry.afterUserstoryId,
         clientEpoch: nextEpoch,
       });
 

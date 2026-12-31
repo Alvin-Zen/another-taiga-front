@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import * as Popover from '@radix-ui/react-popover';
 import { Check } from 'lucide-react';
 import { KanbanIcon } from './KanbanIcon';
@@ -19,6 +19,8 @@ export interface QuickEditPopoverProps {
   kind: QuickPickerKind | null;
   story: KanbanUserStory | null;
   anchorEl: HTMLElement | null;
+  dir?: 'ltr' | 'rtl';
+  portalContainer?: HTMLElement | null;
   statuses: readonly KanbanStatus[];
   members: readonly KanbanMember[];
   pointOptions: readonly KanbanPointOption[];
@@ -46,6 +48,8 @@ export function QuickEditPopover({
   kind,
   story,
   anchorEl,
+  dir,
+  portalContainer,
   statuses,
   members,
   pointOptions,
@@ -56,45 +60,53 @@ export function QuickEditPopover({
 }: QuickEditPopoverProps) {
   const firstButtonRef = useRef<HTMLButtonElement | null>(null);
 
+  const hasContent = Boolean(kind && story && anchorEl);
+  const isOpen = open && hasContent;
+
+  const virtualAnchor = useMemo(
+    () => (anchorEl ? { current: anchorEl } : undefined),
+    [anchorEl]
+  );
+
   useEffect(() => {
-    if (open) {
+    if (isOpen) {
       // Focus the first option synchronously so keyboard users can immediately navigate/select
       firstButtonRef.current?.focus();
     }
-  }, [open, kind, story?.id]);
-
-  if (!open || !kind || !story || !anchorEl) {
-    return null;
-  }
-
-  const virtualAnchor = { current: anchorEl };
+  }, [isOpen, kind, story?.id]);
 
   const selectAndClose = (patch: StoryQuickPatch, announcement: string) => {
+    if (!story) return;
     onApplyPatch(story, patch, announcement);
     onClose(true);
   };
 
   return (
     <Popover.Root
-      open={open}
+      open={isOpen}
       onOpenChange={(nextOpen) => {
-        if (!nextOpen) onClose(true);
+        if (!nextOpen && open) onClose(true);
       }}
     >
-      <Popover.Anchor virtualRef={virtualAnchor} />
-      <Popover.Portal>
-        <Popover.Content
-          className="kanban-popover"
-          side="bottom"
-          align="start"
-          sideOffset={6}
-          data-testid={`quick-picker-${kind}`}
-          aria-label={`${PICKER_TITLES[kind]} for #${story.ref}`}
-          onEscapeKeyDown={(event) => {
-            event.preventDefault();
-            onClose(true);
-          }}
-        >
+      {virtualAnchor && <Popover.Anchor virtualRef={virtualAnchor} />}
+      {hasContent && kind && story && (
+        <Popover.Portal container={portalContainer ?? undefined}>
+          <Popover.Content
+            className="kanban-popover"
+            dir={dir}
+            side="bottom"
+            align="start"
+            sideOffset={6}
+            data-testid={`quick-picker-${kind}`}
+            aria-label={`${PICKER_TITLES[kind]} for #${story.ref}`}
+            onEscapeKeyDown={(event) => {
+              event.preventDefault();
+              onClose(true);
+            }}
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+            }}
+          >
           <div className="kanban-popover-title">
             {PICKER_TITLES[kind]} · #{story.ref}
           </div>
@@ -269,8 +281,9 @@ export function QuickEditPopover({
               })}
             </>
           )}
-        </Popover.Content>
-      </Popover.Portal>
+          </Popover.Content>
+        </Popover.Portal>
+      )}
     </Popover.Root>
   );
 }

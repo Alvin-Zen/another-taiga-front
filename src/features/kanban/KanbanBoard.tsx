@@ -62,6 +62,138 @@ const SHORTCUT_TO_PICKER: Record<string, QuickPickerKind> = {
   e: 'epic',
 };
 
+function applyConfirmedOrder(
+  snapshot: readonly KanbanUserStory[],
+  payload: BulkKanbanOrderPayload
+): KanbanUserStory[] {
+  const rankById = new Map<number, number>();
+  payload.bulkStories.forEach((id, idx) => {
+    rankById.set(id, idx + 1);
+  });
+
+  const next = snapshot.map((story) => {
+    const rank = rankById.get(story.id);
+    if (rank === undefined) return story;
+    return {
+      ...story,
+      statusId: payload.statusId,
+      swimlaneId: payload.swimlaneId,
+      kanbanOrder: rank,
+    };
+  });
+
+  const vacatedCells = new Set<string>();
+  for (const story of snapshot) {
+    if (
+      rankById.has(story.id) &&
+      (story.statusId !== payload.statusId || story.swimlaneId !== payload.swimlaneId)
+    ) {
+      vacatedCells.add(getCellKey(story.swimlaneId, story.statusId));
+    }
+  }
+  if (vacatedCells.size === 0) return next;
+
+  const orderUpdates = new Map<number, number>();
+  for (const cellKey of vacatedCells) {
+    const remaining = next
+      .filter((s) => getCellKey(s.swimlaneId, s.statusId) === cellKey)
+      .sort((a, b) => a.kanbanOrder - b.kanbanOrder || a.id - b.id);
+    remaining.forEach((s, idx) => {
+      orderUpdates.set(s.id, idx + 1);
+    });
+  }
+
+  return next.map((story) => {
+    const updatedOrder = orderUpdates.get(story.id);
+    if (updatedOrder !== undefined && updatedOrder !== story.kanbanOrder) {
+      return { ...story, kanbanOrder: updatedOrder };
+    }
+    return story;
+  });
+}
+
+function revertCellFromSnapshot(
+  current: readonly KanbanUserStory[],
+  snapshot: readonly KanbanUserStory[],
+  payload: BulkKanbanOrderPayload
+): KanbanUserStory[] {
+  const snapshotById = new Map(snapshot.map((s) => [s.id, s]));
+  const failedCellKey = getCellKey(payload.swimlaneId, payload.statusId);
+  const affectedIds = new Set<number>(payload.bulkStories);
+  const sourceCells = new Set<string>();
+
+  for (const id of payload.bulkStories) {
+    const confirmed = snapshotById.get(id);
+    if (confirmed) {
+      sourceCells.add(getCellKey(confirmed.swimlaneId, confirmed.statusId));
+    }
+  }
+
+  for (const story of current) {
+    const key = getCellKey(story.swimlaneId, story.statusId);
+    if (key === failedCellKey || sourceCells.has(key)) {
+      affectedIds.add(story.id);
+    }
+  }
+  for (const story of snapshot) {
+    if (getCellKey(story.swimlaneId, story.statusId) === failedCellKey) {
+      affectedIds.add(story.id);
+    }
+  }
+
+  return current.map((story) => {
+    if (!affectedIds.has(story.id)) return story;
+    const confirmed = snapshotById.get(story.id);
+    if (!confirmed) return story;
+    return {
+      ...story,
+      statusId: confirmed.statusId,
+      swimlaneId: confirmed.swimlaneId,
+      kanbanOrder: confirmed.kanbanOrder,
+    };
+  });
+}
+
+function applyPatchToStory(
+  item: KanbanUserStory,
+  patch: StoryQuickPatch,
+  epics: readonly KanbanEpic[]
+): KanbanUserStory {
+  const nextEpics =
+    patch.epicId === undefined
+      ? item.epics
+      : patch.epicId === null
+        ? []
+        : (() => {
+            const matched = epics.find((e) => e.id === patch.epicId);
+            return matched ? [matched] : item.epics;
+          })();
+
+  return {
+    ...item,
+    ...(patch.statusId !== undefined ? { statusId: patch.statusId } : {}),
+    ...(patch.assignedToId !== undefined ? { assignedToId: patch.assignedToId } : {}),
+    ...(patch.totalPoints !== undefined ? { totalPoints: patch.totalPoints } : {}),
+    ...(patch.milestoneId !== undefined ? { milestoneId: patch.milestoneId } : {}),
+    ...(patch.epicId !== undefined ? { epics: nextEpics } : {}),
+  };
+}
+
+function revertPatchFieldsFromSnapshot(
+  item: KanbanUserStory,
+  fallback: KanbanUserStory,
+  patch: StoryQuickPatch
+): KanbanUserStory {
+  return {
+    ...item,
+    ...(patch.statusId !== undefined ? { statusId: fallback.statusId } : {}),
+    ...(patch.assignedToId !== undefined ? { assignedToId: fallback.assignedToId } : {}),
+    ...(patch.totalPoints !== undefined ? { totalPoints: fallback.totalPoints } : {}),
+    ...(patch.milestoneId !== undefined ? { milestoneId: fallback.milestoneId } : {}),
+    ...(patch.epicId !== undefined ? { epics: fallback.epics } : {}),
+  };
+}
+
 /**
  * 2D Swimlane x Status Kanban Board (DESIGN.md §4–§7.1).
  *
@@ -81,7 +213,7 @@ export function KanbanBoard({
   pointOptions = [],
   milestones = [],
   epics = [],
-  density = 'compact',
+  density,
   dir,
   defaultCollapsedSwimlanes = [],
   includeEmptyUncategorized = true,
@@ -92,17 +224,24 @@ export function KanbanBoard({
   onTogglePeek,
   onStoriesChange,
 }: KanbanBoardProps) {
+  const [rootEl, setRootEl] = useState<HTMLElement | null>(null);
   const [stories, setStories] = useState<KanbanUserStory[]>(() => [...initialStories]);
+  const storiesRef = useRef<KanbanUserStory[]>([...initialStories]);
   const storiesSnapshotRef = useRef<KanbanUserStory[]>([...initialStories]);
+  const quickPatchEpochRef = useRef<Map<number, number>>(new Map());
+  const nextQuickPatchEpochRef = useRef(0);
 
   useEffect(() => {
-    setStories([...initialStories]);
-    storiesSnapshotRef.current = [...initialStories];
+    const next = [...initialStories];
+    storiesRef.current = next;
+    storiesSnapshotRef.current = next;
+    setStories(next);
   }, [initialStories]);
 
   const [collapsedKeys, setCollapsedKeys] = useState<Set<string>>(
     () => new Set(defaultCollapsedSwimlanes)
   );
+  const collapsedKeysRef = useRef<Set<string>>(collapsedKeys);
 
   // ActiveStoryTarget precedence: hovered card > J/K cursor card (DESIGN.md §6)
   const [hoveredRef, setHoveredRef] = useState<number | null>(null);
@@ -116,23 +255,50 @@ export function KanbanBoard({
   }>({ open: false, kind: null, storyRef: null });
 
   const cardElementsRef = useRef<Map<number, HTMLElement>>(new Map());
+  const cellScrollHandlersRef = useRef<Map<string, (storyRef: number) => void>>(new Map());
+  const pendingFocusRef = useRef<number | null>(null);
+
   const registerCardRef = useCallback((ref: number, el: HTMLElement | null) => {
     if (el) {
       cardElementsRef.current.set(ref, el);
+      if (pendingFocusRef.current === ref) {
+        pendingFocusRef.current = null;
+        el.focus();
+      }
     } else {
       cardElementsRef.current.delete(ref);
     }
   }, []);
 
+  const registerCellScroller = useCallback(
+    (cellKey: string, scroller: ((storyRef: number) => void) | null) => {
+      if (scroller) {
+        cellScrollHandlersRef.current.set(cellKey, scroller);
+      } else {
+        cellScrollHandlersRef.current.delete(cellKey);
+      }
+    },
+    []
+  );
+
   const announce = useCallback((message: string) => {
-    // Clear then set if identical? Keep straightforward for deterministic live-region updates
     setAnnouncement(message);
+  }, []);
+
+  const handleCommit = useCallback((payload: BulkKanbanOrderPayload) => {
+    storiesSnapshotRef.current = applyConfirmedOrder(storiesSnapshotRef.current, payload);
   }, []);
 
   const handleRollback = useCallback(
     (_error: unknown, payload: BulkKanbanOrderPayload) => {
-      setStories([...storiesSnapshotRef.current]);
-      onStoriesChange?.([...storiesSnapshotRef.current]);
+      const reverted = revertCellFromSnapshot(
+        storiesRef.current,
+        storiesSnapshotRef.current,
+        payload
+      );
+      storiesRef.current = reverted;
+      setStories(reverted);
+      onStoriesChange?.(reverted);
       announce(
         `Failed to save card order for epoch ${payload.clientEpoch}. Reverted to last confirmed order.`
       );
@@ -144,6 +310,7 @@ export function KanbanBoard({
     projectId,
     debounceMs,
     onBulkUpdateOrder,
+    onCommit: handleCommit,
     onRollback: handleRollback,
   });
 
@@ -188,22 +355,21 @@ export function KanbanBoard({
   );
 
   const activeStoryRef = hoveredRef ?? cursorRef;
+  const tabStopStoryRef = activeStoryRef ?? visibleStoryRefs[0] ?? null;
 
   const commitMoveIntent = useCallback(
     (intent: StoryMoveIntent, announceLabel: string) => {
-      setStories((prev) => {
-        const result = applyOptimisticMove(prev, intent);
-        if (result.orderedTargetIds.length > 0) {
-          enqueue({
-            statusId: intent.toStatusId,
-            swimlaneId: intent.toSwimlaneId,
-            bulkStories: result.orderedTargetIds,
-            afterUserstoryId: result.afterUserstoryId,
-          });
-        }
-        onStoriesChange?.(result.nextStories);
-        return result.nextStories;
-      });
+      const result = applyOptimisticMove(storiesRef.current, intent);
+      storiesRef.current = result.nextStories;
+      setStories(result.nextStories);
+      if (result.orderedTargetIds.length > 0) {
+        enqueue({
+          statusId: intent.toStatusId,
+          swimlaneId: intent.toSwimlaneId,
+          bulkStories: result.orderedTargetIds,
+        });
+      }
+      onStoriesChange?.(result.nextStories);
       announce(announceLabel);
     },
     [enqueue, announce, onStoriesChange]
@@ -264,51 +430,76 @@ export function KanbanBoard({
 
   const handleToggleSwimlane = useCallback(
     (laneKey: string, laneName: string) => {
-      setCollapsedKeys((prev) => {
-        const next = new Set(prev);
-        const willCollapse = !next.has(laneKey);
-        if (willCollapse) {
-          next.add(laneKey);
-        } else {
-          next.delete(laneKey);
-        }
-        announce(`${willCollapse ? 'Collapsed' : 'Expanded'} swimlane ${laneName}`);
-        return next;
-      });
+      const next = new Set(collapsedKeysRef.current);
+      const willCollapse = !next.has(laneKey);
+      if (willCollapse) {
+        next.add(laneKey);
+      } else {
+        next.delete(laneKey);
+      }
+      collapsedKeysRef.current = next;
+      setCollapsedKeys(next);
+      announce(`${willCollapse ? 'Collapsed' : 'Expanded'} swimlane ${laneName}`);
     },
     [announce]
   );
 
   const handleApplyQuickPatch = useCallback(
     (story: KanbanUserStory, patch: StoryQuickPatch, message: string) => {
-      setStories((prev) => {
-        const nextStories = prev.map((item) => {
-          if (item.id !== story.id) return item;
-          const nextEpics =
-            patch.epicId === undefined
-              ? item.epics
-              : patch.epicId === null
-                ? []
-                : (() => {
-                    const matched = epics.find((e) => e.id === patch.epicId);
-                    return matched ? [matched] : item.epics;
-                  })();
-
-          return {
-            ...item,
-            ...(patch.statusId !== undefined ? { statusId: patch.statusId } : {}),
-            ...(patch.assignedToId !== undefined ? { assignedToId: patch.assignedToId } : {}),
-            ...(patch.totalPoints !== undefined ? { totalPoints: patch.totalPoints } : {}),
-            ...(patch.milestoneId !== undefined ? { milestoneId: patch.milestoneId } : {}),
-            ...(patch.epicId !== undefined ? { epics: nextEpics } : {}),
-          };
-        });
-        onStoriesChange?.(nextStories);
-        return nextStories;
-      });
-
-      void onQuickPatch?.(story, patch);
+      const previousStory = storiesRef.current.find((item) => item.id === story.id) ?? story;
+      const nextStories = storiesRef.current.map((item) =>
+        item.id === story.id ? applyPatchToStory(item, patch, epics) : item
+      );
+      storiesRef.current = nextStories;
+      setStories(nextStories);
+      onStoriesChange?.(nextStories);
       announce(message);
+
+      if (!onQuickPatch) {
+        storiesSnapshotRef.current = storiesSnapshotRef.current.map((item) =>
+          item.id === story.id ? applyPatchToStory(item, patch, epics) : item
+        );
+        return;
+      }
+
+      const patchEpoch = nextQuickPatchEpochRef.current + 1;
+      nextQuickPatchEpochRef.current = patchEpoch;
+      quickPatchEpochRef.current.set(story.id, patchEpoch);
+
+      const rollbackPatch = () => {
+        if (quickPatchEpochRef.current.get(story.id) !== patchEpoch) {
+          return;
+        }
+        const snapshotFallback =
+          storiesSnapshotRef.current.find((item) => item.id === story.id) ?? previousStory;
+        const reverted = storiesRef.current.map((item) =>
+          item.id === story.id
+            ? revertPatchFieldsFromSnapshot(item, snapshotFallback, patch)
+            : item
+        );
+        storiesRef.current = reverted;
+        setStories(reverted);
+        onStoriesChange?.(reverted);
+        announce(`Failed to update #${story.ref}. Reverted changes.`);
+      };
+
+      let result: Promise<void> | void;
+      try {
+        result = onQuickPatch(story, patch);
+      } catch {
+        rollbackPatch();
+        return;
+      }
+
+      void Promise.resolve(result)
+        .then(() => {
+          storiesSnapshotRef.current = storiesSnapshotRef.current.map((item) =>
+            item.id === story.id ? applyPatchToStory(item, patch, epics) : item
+          );
+        })
+        .catch(() => {
+          rollbackPatch();
+        });
     },
     [epics, onQuickPatch, onStoriesChange, announce]
   );
@@ -316,7 +507,7 @@ export function KanbanBoard({
   const handleClosePicker = useCallback(
     (restoreFocus = false) => {
       const targetRef = pickerState.storyRef;
-      setPickerState({ open: false, kind: null, storyRef: null });
+      setPickerState((prev) => ({ ...prev, open: false }));
       if (restoreFocus && targetRef !== null) {
         const el = cardElementsRef.current.get(targetRef);
         el?.focus();
@@ -350,7 +541,7 @@ export function KanbanBoard({
       }
 
       if (key === 'j' || key === 'k') {
-        if (visibleStoryRefs.length === 0) return;
+        if (pickerState.open || visibleStoryRefs.length === 0) return;
         event.preventDefault();
         const currentRef = activeStoryRef;
         const currentIndex =
@@ -371,7 +562,20 @@ export function KanbanBoard({
         if (nextRef !== undefined) {
           setCursorRef(nextRef);
           const el = cardElementsRef.current.get(nextRef);
-          el?.focus();
+          if (el) {
+            el.focus();
+            if (typeof el.scrollIntoView === 'function') {
+              el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+            }
+          } else {
+            const targetStory = storiesByRef.get(nextRef);
+            if (targetStory) {
+              pendingFocusRef.current = nextRef;
+              cellScrollHandlersRef.current
+                .get(getCellKey(targetStory.swimlaneId, targetStory.statusId))
+                ?.(nextRef);
+            }
+          }
         }
         return;
       }
@@ -380,6 +584,15 @@ export function KanbanBoard({
       if (pickerKind && activeStoryRef !== null) {
         event.preventDefault();
         setCursorRef(activeStoryRef);
+        const el = cardElementsRef.current.get(activeStoryRef);
+        if (!el) {
+          const targetStory = storiesByRef.get(activeStoryRef);
+          if (targetStory) {
+            cellScrollHandlersRef.current
+              .get(getCellKey(targetStory.swimlaneId, targetStory.statusId))
+              ?.(activeStoryRef);
+          }
+        }
         setPickerState({ open: true, kind: pickerKind, storyRef: activeStoryRef });
         return;
       }
@@ -397,7 +610,14 @@ export function KanbanBoard({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [activeStoryRef, visibleStoryRefs, pickerState.open, handleClosePicker, handleTogglePeek]);
+  }, [
+    activeStoryRef,
+    visibleStoryRefs,
+    storiesByRef,
+    pickerState.open,
+    handleClosePicker,
+    handleTogglePeek,
+  ]);
 
   const pickerStory =
     pickerState.storyRef !== null ? (storiesByRef.get(pickerState.storyRef) ?? null) : null;
@@ -413,6 +633,7 @@ export function KanbanBoard({
 
   return (
     <section
+      ref={setRootEl}
       className="kanban-root"
       data-density={density}
       dir={dir}
@@ -549,15 +770,19 @@ export function KanbanBoard({
                       status={status}
                       stories={matrix.get(getCellKey(lane.id, status.id)) ?? []}
                       density={density}
+                      dir={dir}
+                      portalContainer={rootEl}
                       membersById={membersById}
                       statuses={sortedStatuses}
                       swimlaneRows={swimlaneRows}
                       activeStoryRef={activeStoryRef}
+                      tabStopStoryRef={tabStopStoryRef}
                       onPointerHover={setHoveredRef}
                       onFocusCard={setCursorRef}
                       onTogglePeek={handleTogglePeek}
                       onMoveIntent={commitMoveIntent}
                       registerCardRef={registerCardRef}
+                      registerCellScroller={registerCellScroller}
                     />
                   ))
                 )}
@@ -572,6 +797,8 @@ export function KanbanBoard({
         kind={pickerState.kind}
         story={pickerStory}
         anchorEl={pickerAnchor}
+        dir={dir}
+        portalContainer={rootEl}
         statuses={sortedStatuses}
         members={members}
         pointOptions={pointOptions}
