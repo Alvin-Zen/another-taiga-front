@@ -225,6 +225,19 @@
     background-color: var(--surface-hover);
   }
 
+  .ui-menu-item:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: -2px;
+  }
+
+  @media (forced-colors: active) {
+    .ui-menu-item[data-highlighted],
+    .ui-menu-item:focus-visible {
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
+    }
+  }
+
   .ui-menu-item[data-disabled] {
     opacity: 0.45;
     cursor: not-allowed;
@@ -285,8 +298,8 @@
 
   .ui-dialog-content {
     position: fixed;
-    inset-block-start: 50%;
-    inset-inline-start: 50%;
+    top: 50%;
+    left: 50%;
     z-index: var(--z-dialog);
     display: flex;
     flex-direction: column;
@@ -379,6 +392,14 @@
     transform: translateX(-100%);
   }
 
+  [dir='rtl'] .ui-drawer-content[data-side='end'][data-state='closed'] {
+    transform: translateX(-100%);
+  }
+
+  [dir='rtl'] .ui-drawer-content[data-side='start'][data-state='closed'] {
+    transform: translateX(100%);
+  }
+
   /* =====================================================================
    * Reduced motion guard (DESIGN.md §5)
    * Disables translations, width slides, blurs, and enter/exit scales.
@@ -408,7 +429,9 @@
     }
 
     .ui-drawer-content[data-side='end'][data-state='closed'],
-    .ui-drawer-content[data-side='start'][data-state='closed'] {
+    .ui-drawer-content[data-side='start'][data-state='closed'],
+    [dir='rtl'] .ui-drawer-content[data-side='end'][data-state='closed'],
+    [dir='rtl'] .ui-drawer-content[data-side='start'][data-state='closed'] {
       transform: none;
     }
 

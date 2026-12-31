@@ -15,7 +15,9 @@
   --neutral-200: oklch(0.9 0.008 260);
   --neutral-300: oklch(0.835 0.01 260);
   --neutral-400: oklch(0.71 0.012 260);
+  --neutral-450: oklch(0.645 0.013 260);
   --neutral-500: oklch(0.58 0.014 260);
+  --neutral-550: oklch(0.525 0.014 260);
   --neutral-600: oklch(0.495 0.015 260);
   --neutral-700: oklch(0.365 0.014 260);
   --neutral-800: oklch(0.28 0.013 260);
@@ -28,7 +30,7 @@
   --accent-100: oklch(0.925 0.04 255);
   --accent-200: oklch(0.855 0.075 255);
   --accent-400: oklch(0.68 0.145 255);
-  --accent-500: oklch(0.575 0.185 255);
+  --accent-500: oklch(0.545 0.185 255);
   --accent-600: oklch(0.495 0.19 255);
   --accent-700: oklch(0.43 0.165 255);
   --accent-900: oklch(0.27 0.07 255);
@@ -129,12 +131,12 @@
 
   --text-primary: var(--neutral-900);
   --text-secondary: var(--neutral-600);
-  --text-muted: var(--neutral-500);
+  --text-muted: var(--neutral-550);
   --text-on-accent: var(--neutral-0);
   --text-on-danger: var(--neutral-0);
 
   --border-hairline: oklch(0 0 0 / 0.08);
-  --border-input: oklch(0.58 0.014 260 / 0.55);
+  --border-input: oklch(0.58 0.014 260 / 0.9);
   --focus-ring: var(--accent-600);
 
   /* Pure black alpha inset outline for images/avatars (light mode) */
@@ -199,12 +201,12 @@
 
   --text-primary: var(--neutral-50);
   --text-secondary: var(--neutral-400);
-  --text-muted: var(--neutral-500);
+  --text-muted: var(--neutral-450);
   --text-on-accent: var(--neutral-0);
   --text-on-danger: var(--neutral-0);
 
   --border-hairline: oklch(1 0 0 / 0.09);
-  --border-input: oklch(1 0 0 / 0.24);
+  --border-input: oklch(1 0 0 / 0.38);
   --focus-ring: var(--accent-400);
 
   /* Pure white alpha inset outline for images/avatars (dark mode) */
@@ -212,7 +214,7 @@
 
   /* Dark-calibrated accent & status (lower chroma, distinct dark-end lightness) */
   --color-accent-solid: var(--accent-500);
-  --color-accent-hover: var(--accent-400);
+  --color-accent-hover: var(--accent-600);
   --color-accent-soft: var(--accent-900);
   --color-accent-text: var(--accent-200);
 
@@ -225,7 +227,7 @@
   --color-warning-text: var(--amber-400);
 
   --color-danger-solid: var(--crimson-600);
-  --color-danger-hover: var(--crimson-400);
+  --color-danger-hover: var(--crimson-700);
   --color-danger-soft: var(--crimson-900);
   --color-danger-text: var(--crimson-400);
 

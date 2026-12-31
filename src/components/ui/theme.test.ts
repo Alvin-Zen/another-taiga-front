@@ -141,4 +141,136 @@ describe('DESIGN.md §2–§5 CSS token & motion contracts', () => {
     expect(baseCss).not.toMatch(/transition\s*:\s*all/i);
     expect(baseCss).not.toContain(`transition-${'all'}`);
   });
+
+  it('uses RTL-safe dialog centering, mirrored drawer exit transforms, and visible menu focus rings', () => {
+    // Symmetric physical centering avoids double-offset clipping in [dir="rtl"].
+    const dialogRule = baseCss.match(/\.ui-dialog-content\s*\{([^}]+)\}/)?.[1] ?? '';
+    expect(dialogRule).toContain('top: 50%;');
+    expect(dialogRule).toContain('left: 50%;');
+    expect(dialogRule).not.toContain('inset-inline-start: 50%;');
+
+    // Drawer exit translates mirror properly under [dir="rtl"] and remain disabled for reduced motion.
+    expect(baseCss).toMatch(
+      /\[dir='rtl'\]\s+\.ui-drawer-content\[data-side='end'\]\[data-state='closed'\]\s*\{[^}]*transform:\s*translateX\(-100%\);/
+    );
+    expect(baseCss).toMatch(
+      /\[dir='rtl'\]\s+\.ui-drawer-content\[data-side='start'\]\[data-state='closed'\]\s*\{[^}]*transform:\s*translateX\(100%\);/
+    );
+    expect(baseCss).toMatch(
+      /\[dir='rtl'\]\s+\.ui-drawer-content\[data-side='end'\]\[data-state='closed'\][^}]*transform:\s*none;/
+    );
+
+    // Keyboard focus indicator and forced-colors fallback for menu items.
+    expect(baseCss).toMatch(
+      /\.ui-menu-item:focus-visible\s*\{[^}]*outline:\s*2px solid var\(--focus-ring\);/
+    );
+    expect(baseCss).toMatch(
+      /@media\s*\(forced-colors:\s*active\)[\s\S]*?\.ui-menu-item\[data-highlighted\][\s\S]*?outline:\s*2px solid Highlight;/
+    );
+  });
+
+  it('meets WCAG 2.2 AA contrast ratios across light and dark semantic token pairs', () => {
+    const parseOklch = (str: string) => {
+      const m = str.match(/oklch\(\s*([\d.]+)\s+([\d.]+)\s+([\d.]+)(?:\s*\/\s*([\d.]+))?\s*\)/);
+      if (!m) throw new Error(`Invalid OKLCH token: ${str}`);
+      return { L: Number(m[1]), C: Number(m[2]), H: Number(m[3]), a: m[4] !== undefined ? Number(m[4]) : 1 };
+    };
+    const oklchToLinearRgb = ({ L, C, H }: { L: number; C: number; H: number }) => {
+      const rad = (H * Math.PI) / 180;
+      const a = C * Math.cos(rad);
+      const b = C * Math.sin(rad);
+      const l_ = L + 0.3963377774 * a + 0.2158037573 * b;
+      const m_ = L - 0.1055613458 * a - 0.0638541728 * b;
+      const s_ = L - 0.0894841775 * a - 1.291485548 * b;
+      const l = l_ ** 3;
+      const m = m_ ** 3;
+      const s = s_ ** 3;
+      return [
+        4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+        -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+        -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
+      ].map((v) => Math.min(1, Math.max(0, v)));
+    };
+    const linToSrgb = (c: number) => (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055);
+    const srgbToLin = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+    const luminance = (lin: number[]) => 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2];
+    const contrastRatio = (fgStr: string, bgStr: string) => {
+      const fg = parseOklch(fgStr);
+      const bg = parseOklch(bgStr);
+      const bgLin = oklchToLinearRgb(bg);
+      const fgSrgb = oklchToLinearRgb(fg).map(linToSrgb);
+      const bgSrgb = bgLin.map(linToSrgb);
+      const fgLin = fgSrgb.map((c, i) => srgbToLin(c * fg.a + bgSrgb[i] * (1 - fg.a)));
+      const l1 = luminance(fgLin);
+      const l2 = luminance(bgLin);
+      return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+    };
+    const extractVars = (block: string) => {
+      const vars: Record<string, string> = {};
+      for (const m of block.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)) {
+        vars[m[1]] = m[2].trim();
+      }
+      return vars;
+    };
+    const resolveVar = (vars: Record<string, string>, name: string) => {
+      let value = vars[name];
+      while (value && value.startsWith('var(')) {
+        const ref = value.match(/var\((--[\w-]+)\)/)?.[1];
+        if (!ref) break;
+        value = vars[ref];
+      }
+      return value;
+    };
+
+    const rootVars = extractVars(tokensCss.match(/:root\s*\{([\s\S]*?)\n\}/)?.[1] ?? '');
+    const lightVars = {
+      ...rootVars,
+      ...extractVars(tokensCss.match(/\[data-theme='light'\]\s*\{([\s\S]*?)\n\}/)?.[1] ?? ''),
+    };
+    const darkVars = {
+      ...rootVars,
+      ...extractVars(tokensCss.match(/\[data-theme='dark'\]\s*\{([\s\S]*?)\n\}/)?.[1] ?? ''),
+    };
+
+    const pairs: Array<[string, string, number]> = [
+      ['--text-primary', '--surface-canvas', 4.5],
+      ['--text-primary', '--surface-card', 4.5],
+      ['--text-primary', '--surface-popover', 4.5],
+      ['--text-secondary', '--surface-canvas', 4.5],
+      ['--text-secondary', '--surface-card', 4.5],
+      ['--text-secondary', '--surface-popover', 4.5],
+      ['--text-muted', '--surface-canvas', 4.5],
+      ['--text-muted', '--surface-card', 4.5],
+      ['--text-muted', '--surface-popover', 4.5],
+      ['--text-muted', '--surface-subtle', 4.5],
+      ['--text-on-accent', '--color-accent-solid', 4.5],
+      ['--text-on-accent', '--color-accent-hover', 4.5],
+      ['--text-on-danger', '--color-danger-solid', 4.5],
+      ['--text-on-danger', '--color-danger-hover', 4.5],
+      ['--color-accent-text', '--color-accent-soft', 4.5],
+      ['--color-success-text', '--color-success-soft', 4.5],
+      ['--color-warning-text', '--color-warning-soft', 4.5],
+      ['--color-danger-text', '--color-danger-soft', 4.5],
+      ['--color-info-text', '--color-info-soft', 4.5],
+      ['--diff-local-text', '--diff-local-bg', 4.5],
+      ['--diff-server-text', '--diff-server-bg', 4.5],
+      ['--border-input', '--surface-canvas', 3.0],
+      ['--border-input', '--surface-card', 3.0],
+      ['--border-input', '--surface-popover', 3.0],
+      ['--focus-ring', '--surface-canvas', 3.0],
+      ['--focus-ring', '--surface-card', 3.0],
+      ['--focus-ring', '--surface-popover', 3.0],
+      ['--focus-ring', '--surface-hover', 3.0],
+    ];
+
+    for (const [mode, vars] of [
+      ['light', lightVars],
+      ['dark', darkVars],
+    ] as const) {
+      for (const [fg, bg, min] of pairs) {
+        const ratio = contrastRatio(resolveVar(vars, fg), resolveVar(vars, bg));
+        expect(ratio, `${mode}: ${fg} on ${bg} (${ratio.toFixed(2)}:1 < ${min}:1)`).toBeGreaterThanOrEqual(min);
+      }
+    }
+  });
 });

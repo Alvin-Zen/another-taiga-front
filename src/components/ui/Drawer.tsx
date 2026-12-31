@@ -35,7 +35,7 @@ export function DrawerContent({
         {hideCloseButton ? null : (
           <DialogPrimitive.Close
             aria-label="Close"
-            className="ui-btn absolute inset-block-start-3 inset-inline-end-3 h-7 min-h-0 w-7 p-0 text-[var(--text-secondary)]"
+            className="ui-btn absolute top-3 end-3 h-7 min-h-0 w-7 p-0 text-[var(--text-secondary)]"
             data-variant="ghost"
             data-size="sm"
           >

@@ -161,6 +161,9 @@ describe('<Dialog /> and <Drawer />', () => {
     expect(dialog).toHaveAttribute('data-bounce', '0');
     expect(dialog).toHaveClass('ui-dialog-content');
     expect(screen.getByTestId('dialog-body')).toHaveClass('scroll-contain');
+    const closeBtn = within(dialog).getByRole('button', { name: 'Close' });
+    expect(closeBtn).toHaveClass('top-3', 'end-3');
+    expect(closeBtn).not.toHaveClass('inset-block-start-3', 'inset-inline-end-3');
   });
 
   it('renders Drawer with bounce=0, logical side, and scroll-contain body', () => {
@@ -180,6 +183,9 @@ describe('<Dialog /> and <Drawer />', () => {
     expect(drawer).toHaveAttribute('data-side', 'end');
     expect(drawer).toHaveClass('ui-drawer-content');
     expect(screen.getByTestId('drawer-body')).toHaveClass('scroll-contain');
+    const closeBtn = within(drawer).getByRole('button', { name: 'Close' });
+    expect(closeBtn).toHaveClass('top-3', 'end-3');
+    expect(closeBtn).not.toHaveClass('inset-block-start-3', 'inset-inline-end-3');
   });
 });
 
