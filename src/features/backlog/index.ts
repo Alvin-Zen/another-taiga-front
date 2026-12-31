@@ -48,6 +48,7 @@ export {
 } from './shortcuts';
 export {
   useDebouncedBulkOrder,
+  type BulkOrderErrorContext,
   type UseDebouncedBulkOrderOptions,
 } from './useDebouncedBulkOrder';
 export type {

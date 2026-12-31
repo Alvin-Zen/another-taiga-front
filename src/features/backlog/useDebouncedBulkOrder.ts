@@ -2,6 +2,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { shouldApplyServerEpoch } from './capacity';
 import type { BulkOrderItem } from './types';
 
+export interface BulkOrderErrorContext {
+  milestoneId: number | null;
+  items: BulkOrderItem[];
+  epoch: number;
+}
+
 export interface UseDebouncedBulkOrderOptions {
   delayMs?: number;
   onCommit?: (
@@ -9,72 +15,129 @@ export interface UseDebouncedBulkOrderOptions {
     items: BulkOrderItem[],
     clientEpoch: number
   ) => Promise<void> | void;
+  onError?: (error: unknown, context: BulkOrderErrorContext) => void;
   onStaleResponseIgnored?: (responseEpoch: number, latestEpoch: number) => void;
+}
+
+interface PendingBucket {
+  milestoneId: number | null;
+  items: BulkOrderItem[];
+  epoch: number;
+  timer: ReturnType<typeof setTimeout>;
 }
 
 /**
  * Coalesces rapid single/multi-select drag reorders and cross-sprint moves into
- * debounced `bulk_update_backlog_order` requests tagged with a monotonic `clientEpoch`.
+ * per-bucket debounced `bulk_update_backlog_order` requests tagged with a monotonic `clientEpoch`.
  */
 export function useDebouncedBulkOrder({
   delayMs = 200,
   onCommit,
+  onError,
   onStaleResponseIgnored,
 }: UseDebouncedBulkOrderOptions) {
   const latestEpochRef = useRef(0);
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pendingRef = useRef<{ milestoneId: number | null; items: BulkOrderItem[]; epoch: number } | null>(null);
+  const latestEpochPerBucketRef = useRef<Map<number | null, number>>(new Map());
+  const bucketsRef = useRef<Map<number | null, PendingBucket>>(new Map());
+  const inFlightCountRef = useRef(0);
   const [isPending, setIsPending] = useState(false);
 
-  const flush = useCallback(() => {
-    if (timerRef.current !== null) {
-      clearTimeout(timerRef.current);
-      timerRef.current = null;
-    }
-    const payload = pendingRef.current;
-    pendingRef.current = null;
-    if (!payload || !onCommit) {
-      setIsPending(false);
-      return;
-    }
-    const { milestoneId, items, epoch } = payload;
-    Promise.resolve(onCommit(milestoneId, items, epoch))
-      .then(() => {
-        if (!shouldApplyServerEpoch(epoch, latestEpochRef.current)) {
-          onStaleResponseIgnored?.(epoch, latestEpochRef.current);
-        }
-      })
-      .finally(() => {
-        if (epoch >= latestEpochRef.current) {
-          setIsPending(false);
-        }
-      });
-  }, [onCommit, onStaleResponseIgnored]);
+  const syncPendingState = useCallback(() => {
+    setIsPending(bucketsRef.current.size > 0 || inFlightCountRef.current > 0);
+  }, []);
+
+  const flushBucket = useCallback(
+    (bucketKey: number | null) => {
+      const payload = bucketsRef.current.get(bucketKey);
+      if (!payload) {
+        syncPendingState();
+        return;
+      }
+      clearTimeout(payload.timer);
+      bucketsRef.current.delete(bucketKey);
+
+      if (!onCommit) {
+        syncPendingState();
+        return;
+      }
+
+      const { milestoneId, items, epoch } = payload;
+      inFlightCountRef.current += 1;
+      syncPendingState();
+
+      let commitResult: Promise<void> | void;
+      try {
+        commitResult = onCommit(milestoneId, items, epoch);
+      } catch (error: unknown) {
+        onError?.(error, { milestoneId, items, epoch });
+        inFlightCountRef.current = Math.max(0, inFlightCountRef.current - 1);
+        syncPendingState();
+        return;
+      }
+
+      Promise.resolve(commitResult)
+        .then(() => {
+          const latestForBucket =
+            latestEpochPerBucketRef.current.get(milestoneId) ?? epoch;
+          if (!shouldApplyServerEpoch(epoch, latestForBucket)) {
+            onStaleResponseIgnored?.(epoch, latestForBucket);
+          }
+        })
+        .catch((error: unknown) => {
+          onError?.(error, { milestoneId, items, epoch });
+        })
+        .finally(() => {
+          inFlightCountRef.current = Math.max(0, inFlightCountRef.current - 1);
+          syncPendingState();
+        });
+    },
+    [onCommit, onError, onStaleResponseIgnored, syncPendingState]
+  );
+
+  const flush = useCallback(
+    (milestoneId?: number | null) => {
+      if (milestoneId !== undefined) {
+        flushBucket(milestoneId);
+        return;
+      }
+      const keys = Array.from(bucketsRef.current.keys());
+      for (const key of keys) {
+        flushBucket(key);
+      }
+    },
+    [flushBucket]
+  );
 
   const scheduleReorder = useCallback(
     (milestoneId: number | null, items: BulkOrderItem[]) => {
       latestEpochRef.current += 1;
       const epoch = latestEpochRef.current;
-      pendingRef.current = { milestoneId, items, epoch };
-      setIsPending(true);
+      latestEpochPerBucketRef.current.set(milestoneId, epoch);
 
-      if (timerRef.current !== null) {
-        clearTimeout(timerRef.current);
+      const existing = bucketsRef.current.get(milestoneId);
+      if (existing) {
+        clearTimeout(existing.timer);
       }
-      timerRef.current = setTimeout(() => {
-        flush();
+
+      const timer = setTimeout(() => {
+        flushBucket(milestoneId);
       }, delayMs);
+
+      bucketsRef.current.set(milestoneId, { milestoneId, items, epoch, timer });
+      syncPendingState();
 
       return epoch;
     },
-    [delayMs, flush]
+    [delayMs, flushBucket, syncPendingState]
   );
 
   useEffect(() => {
+    const buckets = bucketsRef.current;
     return () => {
-      if (timerRef.current !== null) {
-        clearTimeout(timerRef.current);
+      for (const bucket of buckets.values()) {
+        clearTimeout(bucket.timer);
       }
+      buckets.clear();
     };
   }, []);
 

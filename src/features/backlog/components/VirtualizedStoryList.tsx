@@ -12,7 +12,7 @@ import type {
   BacklogProject,
   BacklogStory,
 } from '../types';
-import { BacklogRow } from './BacklogRow';
+import { BacklogRow, type StoryMoveDirection } from './BacklogRow';
 
 export interface VirtualizedStoryListProps {
   stories: BacklogStory[];
@@ -23,11 +23,13 @@ export interface VirtualizedStoryListProps {
   emptyText: string;
   selectedIds: Set<number>;
   focusedRef: number | null;
+  focusRequestToken?: number;
   testId?: string;
   onToggleSelect: (storyId: number) => void;
   onHoverChange: (storyRef: number | null) => void;
   onFocusStory: (storyRef: number) => void;
   onOpenPeek: (storyRef: number) => void;
+  onMoveStory: (storyId: number, direction: StoryMoveDirection) => void;
   onDropStory: (
     draggedStoryIds: number[],
     targetStoryId: number | null,
@@ -49,14 +51,17 @@ export function VirtualizedStoryList({
   emptyText,
   selectedIds,
   focusedRef,
+  focusRequestToken = 0,
   testId,
   onToggleSelect,
   onHoverChange,
   onFocusStory,
   onOpenPeek,
+  onMoveStory,
   onDropStory,
 }: VirtualizedStoryListProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
+  const lastHandledTokenRef = useRef(0);
   const [isContainerDropOver, setIsContainerDropOver] = useState(false);
   const rowHeight = getRowHeightForDensity(density);
 
@@ -96,10 +101,29 @@ export function VirtualizedStoryList({
   useEffect(() => {
     if (focusedRef === null) return;
     const index = stories.findIndex((s) => s.ref === focusedRef);
-    if (index >= 0) {
-      virtualizer.scrollToIndex(index, { align: 'auto' });
+    if (index < 0) return;
+
+    virtualizer.scrollToIndex(index, { align: 'auto' });
+
+    if (focusRequestToken > 0 && focusRequestToken !== lastHandledTokenRef.current) {
+      lastHandledTokenRef.current = focusRequestToken;
+      const focusTarget = () => {
+        const el = scrollRef.current?.querySelector<HTMLButtonElement>(
+          `[data-story-ref="${focusedRef}"] [data-row-primary="true"]`
+        );
+        if (el && document.activeElement !== el) {
+          el.focus();
+          return true;
+        }
+        return Boolean(el);
+      };
+      if (!focusTarget()) {
+        requestAnimationFrame(() => {
+          focusTarget();
+        });
+      }
     }
-  }, [focusedRef, stories, virtualizer]);
+  }, [focusedRef, focusRequestToken, stories, virtualizer]);
 
   useEffect(() => {
     const el = scrollRef.current;
@@ -132,10 +156,6 @@ export function VirtualizedStoryList({
     <div
       ref={scrollRef}
       className="backlog-virtual-scroll"
-      role="listbox"
-      aria-label={label}
-      aria-multiselectable="true"
-      tabIndex={0}
       data-testid={testId}
       data-drop-over={isContainerDropOver ? 'true' : 'false'}
       data-density={density}
@@ -143,8 +163,10 @@ export function VirtualizedStoryList({
       {stories.length === 0 ? (
         <div className="backlog-empty-state">{emptyText}</div>
       ) : (
-        <div
+        <ul
           className="backlog-virtual-inner"
+          role="list"
+          aria-label={label}
           style={{ height: `${virtualizer.getTotalSize()}px` }}
         >
           {virtualItems.map((virtualRow) => {
@@ -161,8 +183,9 @@ export function VirtualizedStoryList({
             );
 
             return (
-              <div
+              <li
                 key={story.id}
+                className="backlog-virtual-item"
                 style={{
                   position: 'absolute',
                   insetBlockStart: 0,
@@ -186,18 +209,21 @@ export function VirtualizedStoryList({
                   }
                   isSelected={selectedIds.has(story.id)}
                   isFocused={focusedRef === story.ref}
+                  indexInBucket={virtualRow.index}
+                  bucketLength={stories.length}
                   selectedIds={selectedIds}
                   containerMilestoneId={containerMilestoneId}
                   onToggleSelect={onToggleSelect}
                   onHoverChange={onHoverChange}
                   onFocusStory={onFocusStory}
                   onOpenPeek={onOpenPeek}
+                  onMoveStory={onMoveStory}
                   onDropStory={onDropStory}
                 />
-              </div>
+              </li>
             );
           })}
-        </div>
+        </ul>
       )}
     </div>
   );

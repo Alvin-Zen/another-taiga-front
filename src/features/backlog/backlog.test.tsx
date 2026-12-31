@@ -257,6 +257,68 @@ describe('useDebouncedBulkOrder', () => {
       2
     );
   });
+
+  it('buffers reorders per milestoneId bucket so cross-pane drags never drop writes', () => {
+    vi.useFakeTimers();
+    const onCommit = vi.fn();
+
+    const { result } = renderHook(() =>
+      useDebouncedBulkOrder({ delayMs: 200, onCommit })
+    );
+
+    act(() => {
+      const epoch1 = result.current.scheduleReorder(501, [{ us_id: 3, order: 10 }]);
+      const epoch2 = result.current.scheduleReorder(null, [
+        { us_id: 2, order: 10 },
+        { us_id: 1, order: 20 },
+      ]);
+      expect(epoch1).toBe(1);
+      expect(epoch2).toBe(2);
+    });
+
+    act(() => {
+      vi.advanceTimersByTime(200);
+    });
+
+    expect(onCommit).toHaveBeenCalledTimes(2);
+    expect(onCommit).toHaveBeenCalledWith(501, [{ us_id: 3, order: 10 }], 1);
+    expect(onCommit).toHaveBeenCalledWith(
+      null,
+      [
+        { us_id: 2, order: 10 },
+        { us_id: 1, order: 20 },
+      ],
+      2
+    );
+  });
+
+  it('catches rejected commits via onError without unhandled promise rejections', async () => {
+    vi.useFakeTimers();
+    const boom = new Error('OCC version mismatch');
+    const onCommit = vi.fn().mockRejectedValue(boom);
+    const onError = vi.fn();
+
+    const { result } = renderHook(() =>
+      useDebouncedBulkOrder({ delayMs: 50, onCommit, onError })
+    );
+
+    act(() => {
+      result.current.scheduleReorder(501, [{ us_id: 3, order: 10 }]);
+    });
+
+    await act(async () => {
+      vi.advanceTimersByTime(50);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onError).toHaveBeenCalledWith(boom, {
+      milestoneId: 501,
+      items: [{ us_id: 3, order: 10 }],
+      epoch: 1,
+    });
+  });
 });
 
 describe('BacklogWorkspace', () => {
@@ -479,5 +541,214 @@ describe('BacklogWorkspace', () => {
         bulk_stories: 'Alpha story\nBeta story',
       })
     );
+  });
+
+  it('merges authoritative server story returned by patchStory for OCC version sync', async () => {
+    const patchStory = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ...mockStories[0]!,
+        status: 103,
+        version: 7,
+      })
+      .mockResolvedValueOnce(undefined);
+
+    render(
+      <BacklogWorkspace
+        project={mockProject}
+        initialStories={mockStories}
+        initialMilestones={mockMilestones}
+        adapter={{ patchStory }}
+      />
+    );
+
+    // First patch returns authoritative version 7
+    fireEvent.keyDown(window, { key: 's' });
+    fireEvent.click(
+      within(screen.getByTestId('quick-picker-status')).getByRole('option', {
+        name: /Done/i,
+      })
+    );
+    await waitFor(() => {
+      expect(patchStory).toHaveBeenCalledWith(1, { status: 103 }, 1);
+    });
+
+    // Second patch must send expectedVersion = 7 (not optimistic 2)
+    fireEvent.keyDown(window, { key: 'a' });
+    fireEvent.click(
+      within(screen.getByTestId('quick-picker-assignee')).getByRole('option', {
+        name: /Grace Hopper/i,
+      })
+    );
+    await waitFor(() => {
+      expect(patchStory).toHaveBeenNthCalledWith(2, 1, { assignedTo: 302 }, 7);
+    });
+  });
+
+  it('syncs StoryCreateDialog default milestone when target sprint changes', () => {
+    render(
+      <BacklogWorkspace
+        project={mockProject}
+        initialStories={mockStories}
+        initialMilestones={mockMilestones}
+        defaultViewMode="split"
+        defaultTargetMilestoneId={501}
+      />
+    );
+
+    // Open and close once with Sprint 3 selected
+    fireEvent.click(screen.getByRole('button', { name: /New stories/i }));
+    expect(screen.getByLabelText('Destination')).toHaveValue('501');
+    fireEvent.click(screen.getByRole('button', { name: /^Cancel$/i }));
+
+    // Switch target sprint to Sprint 4 and reopen
+    fireEvent.change(screen.getByLabelText('Select target sprint'), {
+      target: { value: '502' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /New stories/i }));
+    expect(screen.getByLabelText('Destination')).toHaveValue('502');
+  });
+
+  it('requires explicit two-step confirmation before deleting a sprint', async () => {
+    const deleteMilestone = vi.fn().mockResolvedValue(undefined);
+
+    render(
+      <BacklogWorkspace
+        project={mockProject}
+        initialStories={mockStories}
+        initialMilestones={mockMilestones}
+        defaultViewMode="split"
+        defaultTargetMilestoneId={501}
+        adapter={{ deleteMilestone }}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Edit sprint Sprint 3/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^Delete sprint$/i }));
+
+    expect(deleteMilestone).not.toHaveBeenCalled();
+    expect(
+      screen.getByText(/Delete 'Sprint 3'\? Stories in this sprint will move back to Backlog\./i)
+    ).toBeInTheDocument();
+
+    // Cancel confirmation keeps sprint intact
+    const confirmRegion = screen.getByRole('alertdialog');
+    fireEvent.click(within(confirmRegion).getByRole('button', { name: /^Cancel$/i }));
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(deleteMilestone).not.toHaveBeenCalled();
+
+    // Trigger confirmation again and confirm
+    fireEvent.click(screen.getByRole('button', { name: /^Delete sprint$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^Confirm delete sprint$/i }));
+
+    await waitFor(() => {
+      expect(deleteMilestone).toHaveBeenCalledWith(501);
+    });
+  });
+
+  it('keeps QuickPicker Close and Role tabs safe from Enter hijacking and moves DOM focus with arrows', () => {
+    const patchStory = vi.fn().mockResolvedValue(undefined);
+
+    render(
+      <BacklogWorkspace
+        project={mockProject}
+        initialStories={mockStories}
+        initialMilestones={mockMilestones}
+        adapter={{ patchStory }}
+      />
+    );
+
+    fireEvent.keyDown(window, { key: 'p' });
+    const picker = screen.getByTestId('quick-picker-points');
+
+    // ArrowDown moves real DOM focus from first option to second option
+    const options = within(picker).getAllByRole('option');
+    expect(options[0]).toHaveFocus();
+    fireEvent.keyDown(within(picker).getByRole('listbox'), { key: 'ArrowDown' });
+    expect(options[1]).toHaveFocus();
+
+    // Pressing Enter on role tab switches role without selecting an option or closing
+    const backTab = within(picker).getByRole('tab', { name: 'Back' });
+    backTab.focus();
+    fireEvent.keyDown(backTab, { key: 'Enter' });
+    fireEvent.click(backTab);
+    expect(backTab).toHaveAttribute('aria-selected', 'true');
+    expect(picker).toBeInTheDocument();
+    expect(patchStory).not.toHaveBeenCalled();
+
+    // Pressing Enter on close button closes picker without patching
+    const closeBtn = within(picker).getByRole('button', { name: 'Close picker' });
+    closeBtn.focus();
+    fireEvent.keyDown(closeBtn, { key: 'Enter' });
+    fireEvent.click(closeBtn);
+    expect(screen.queryByTestId('quick-picker-points')).not.toBeInTheDocument();
+    expect(patchStory).not.toHaveBeenCalled();
+  });
+
+  it('syncs DOM focus on J/K, opens Peek on Enter, avoids role="option" nesting, and supports Alt+Arrow reordering with rollback on error', async () => {
+    const bulkUpdateBacklogOrder = vi.fn().mockRejectedValue(new Error('Network offline'));
+    const onPeekChange = vi.fn();
+
+    render(
+      <BacklogWorkspace
+        project={mockProject}
+        initialStories={mockStories}
+        initialMilestones={mockMilestones}
+        defaultViewMode="split"
+        debounceOrderMs={40}
+        adapter={{ bulkUpdateBacklogOrder, onPeekChange }}
+      />
+    );
+
+    // No BacklogRow uses role="option" wrapping interactive checkbox
+    const row10 = screen.getByTestId('backlog-row-10');
+    expect(row10).not.toHaveAttribute('role', 'option');
+    const row10Btn = row10.querySelector('[data-row-primary="true"]') as HTMLButtonElement;
+    expect(row10Btn).toBeInTheDocument();
+
+    // J moves real DOM focus to #11 primary button
+    fireEvent.keyDown(window, { key: 'j' });
+    const row11 = screen.getByTestId('backlog-row-11');
+    const row11Btn = row11.querySelector('[data-row-primary="true"]') as HTMLButtonElement;
+    expect(row11Btn).toHaveFocus();
+
+    // Enter opens Peek Dock
+    fireEvent.keyDown(window, { key: 'Enter' });
+    expect(window.location.search).toBe('?peek=us-11');
+    expect(onPeekChange).toHaveBeenCalledWith('us-11');
+
+    // Alt+ArrowUp moves #11 above #10 in Backlog Pool
+    fireEvent.keyDown(window, { key: 'ArrowUp', altKey: true });
+    const poolList = screen.getByTestId('backlog-pool-list');
+    const orderAfterMove = Array.from(poolList.querySelectorAll('[data-story-ref]')).map((el) =>
+      el.getAttribute('data-story-ref')
+    );
+    expect(orderAfterMove).toEqual(['11', '10']);
+
+    // Wait for debounced reorder commit to reject and roll back order
+    await waitFor(
+      () => {
+        expect(bulkUpdateBacklogOrder).toHaveBeenCalledWith(
+          null,
+          [
+            { us_id: 2, order: 10 },
+            { us_id: 1, order: 20 },
+          ],
+          1
+        );
+      },
+      { timeout: 1000 }
+    );
+
+    await waitFor(() => {
+      const rolledBackOrder = Array.from(poolList.querySelectorAll('[data-story-ref]')).map(
+        (el) => el.getAttribute('data-story-ref')
+      );
+      expect(rolledBackOrder).toEqual(['10', '11']);
+    });
+
+    await waitFor(() => {
+      expect(screen.getByRole('status')).toHaveTextContent(/Failed to save order for Backlog/i);
+    });
   });
 });

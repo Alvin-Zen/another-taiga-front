@@ -3,7 +3,18 @@ import {
   draggable,
   dropTargetForElements,
 } from '@atlaskit/pragmatic-drag-and-drop/element/adapter';
-import { Ban, CheckCircle2, Circle, CircleDot } from 'lucide-react';
+import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
+import {
+  ArrowDown,
+  ArrowDownToLine,
+  ArrowUp,
+  ArrowUpToLine,
+  Ban,
+  CheckCircle2,
+  Circle,
+  CircleDot,
+  MoreHorizontal,
+} from 'lucide-react';
 import { formatPoints } from '../capacity';
 import type {
   BacklogDensity,
@@ -12,6 +23,8 @@ import type {
   BacklogStatus,
   BacklogStory,
 } from '../types';
+
+export type StoryMoveDirection = 'up' | 'down' | 'top' | 'bottom';
 
 export interface StoryDragPayload {
   type: 'backlog-story';
@@ -31,12 +44,15 @@ export interface BacklogRowProps {
   assignee: BacklogMember | undefined;
   isSelected: boolean;
   isFocused: boolean;
+  indexInBucket: number;
+  bucketLength: number;
   selectedIds: Set<number>;
   containerMilestoneId: number | null;
   onToggleSelect: (storyId: number) => void;
   onHoverChange: (storyRef: number | null) => void;
   onFocusStory: (storyRef: number) => void;
   onOpenPeek: (storyRef: number) => void;
+  onMoveStory: (storyId: number, direction: StoryMoveDirection) => void;
   onDropStory: (
     draggedStoryIds: number[],
     targetStoryId: number,
@@ -47,8 +63,8 @@ export interface BacklogRowProps {
 
 /**
  * Shared row anatomy (`DESIGN.md §4`):
- * Leading:  [Checkbox] [#ref] [StatusIcon] [Title (flex: 1, min-width: 0, truncate)]
- * Trailing: [Blocked] [Epic pill] [Points] [Avatar]
+ * Leading:  [Checkbox] [Open button: #ref, StatusIcon, Title (flex: 1, min-width: 0, truncate)]
+ * Trailing: [Blocked] [Epic pill] [Points] [Avatar] [Reorder actions menu]
  */
 export const BacklogRow = memo(function BacklogRow({
   story,
@@ -60,12 +76,15 @@ export const BacklogRow = memo(function BacklogRow({
   assignee,
   isSelected,
   isFocused,
+  indexInBucket,
+  bucketLength,
   selectedIds,
   containerMilestoneId,
   onToggleSelect,
   onHoverChange,
   onFocusStory,
   onOpenPeek,
+  onMoveStory,
   onDropStory,
 }: BacklogRowProps) {
   const rowRef = useRef<HTMLDivElement>(null);
@@ -126,13 +145,12 @@ export const BacklogRow = memo(function BacklogRow({
 
   const statusColor = status?.color ?? 'var(--bl-text-muted)';
   const statusName = status?.name ?? 'Unknown';
+  const canMoveUp = indexInBucket > 0;
+  const canMoveDown = indexInBucket < bucketLength - 1;
 
   return (
     <div
       ref={rowRef}
-      role="option"
-      aria-selected={isSelected}
-      tabIndex={isFocused ? 0 : -1}
       className="backlog-row"
       data-testid={`backlog-row-${story.ref}`}
       data-story-ref={story.ref}
@@ -143,9 +161,8 @@ export const BacklogRow = memo(function BacklogRow({
       data-drop-edge={dropEdge ?? undefined}
       onMouseEnter={() => onHoverChange(story.ref)}
       onMouseLeave={() => onHoverChange(null)}
-      onFocus={() => onFocusStory(story.ref)}
       onClick={(e) => {
-        if ((e.target as HTMLElement).closest('input[type="checkbox"]')) return;
+        if ((e.target as HTMLElement).closest('input, button, [role="menuitem"]')) return;
         onFocusStory(story.ref);
         onOpenPeek(story.ref);
       }}
@@ -158,39 +175,51 @@ export const BacklogRow = memo(function BacklogRow({
           aria-label={`Select story #${story.ref}`}
           onChange={() => onToggleSelect(story.id)}
         />
-        <span className="backlog-row-ref backlog-tabular">#{story.ref}</span>
-        <span
-          className="backlog-status-icon"
-          style={{ color: statusColor }}
-          title={statusName}
-          aria-label={`Status: ${statusName}`}
+        <button
+          type="button"
+          className="backlog-row-open-btn"
+          data-row-primary="true"
+          tabIndex={isFocused ? 0 : -1}
+          onFocus={() => onFocusStory(story.ref)}
+          onClick={() => {
+            onFocusStory(story.ref);
+            onOpenPeek(story.ref);
+          }}
         >
-          {status?.isClosed ? (
-            <CheckCircle2
-              size={14}
-              strokeWidth={1.75}
-              absoluteStrokeWidth
-              aria-hidden="true"
-            />
-          ) : status && status.order > 0 ? (
-            <CircleDot
-              size={14}
-              strokeWidth={1.75}
-              absoluteStrokeWidth
-              aria-hidden="true"
-            />
-          ) : (
-            <Circle
-              size={14}
-              strokeWidth={1.75}
-              absoluteStrokeWidth
-              aria-hidden="true"
-            />
-          )}
-        </span>
-        <span className="backlog-row-title" title={story.subject}>
-          {story.subject}
-        </span>
+          <span className="backlog-row-ref backlog-tabular">#{story.ref}</span>
+          <span
+            className="backlog-status-icon"
+            style={{ color: statusColor }}
+            title={statusName}
+            aria-label={`Status: ${statusName}`}
+          >
+            {status?.isClosed ? (
+              <CheckCircle2
+                size={14}
+                strokeWidth={2}
+                absoluteStrokeWidth
+                aria-hidden="true"
+              />
+            ) : status && status.order > 0 ? (
+              <CircleDot
+                size={14}
+                strokeWidth={2}
+                absoluteStrokeWidth
+                aria-hidden="true"
+              />
+            ) : (
+              <Circle
+                size={14}
+                strokeWidth={2}
+                absoluteStrokeWidth
+                aria-hidden="true"
+              />
+            )}
+          </span>
+          <span className="backlog-row-title" title={story.subject}>
+            {story.subject}
+          </span>
+        </button>
       </div>
 
       <div className="backlog-row-trailing">
@@ -202,7 +231,7 @@ export const BacklogRow = memo(function BacklogRow({
           >
             <Ban
               size={14}
-              strokeWidth={1.75}
+              strokeWidth={2}
               absoluteStrokeWidth
               aria-hidden="true"
             />
@@ -241,6 +270,64 @@ export const BacklogRow = memo(function BacklogRow({
             assignee?.initials ?? '—'
           )}
         </span>
+
+        <DropdownMenu.Root>
+          <DropdownMenu.Trigger asChild>
+            <button
+              type="button"
+              className="backlog-row-menu-trigger"
+              aria-label={`Actions for story #${story.ref}`}
+              onFocus={() => onFocusStory(story.ref)}
+            >
+              <MoreHorizontal
+                size={14}
+                strokeWidth={2}
+                absoluteStrokeWidth
+                aria-hidden="true"
+              />
+            </button>
+          </DropdownMenu.Trigger>
+          <DropdownMenu.Portal>
+            <DropdownMenu.Content
+              className="backlog-row-menu"
+              align="end"
+              sideOffset={4}
+            >
+              <DropdownMenu.Item
+                className="backlog-row-menu-item"
+                disabled={!canMoveUp}
+                onSelect={() => onMoveStory(story.id, 'up')}
+              >
+                <ArrowUp size={14} strokeWidth={2} absoluteStrokeWidth aria-hidden="true" />
+                <span>Move up</span>
+              </DropdownMenu.Item>
+              <DropdownMenu.Item
+                className="backlog-row-menu-item"
+                disabled={!canMoveDown}
+                onSelect={() => onMoveStory(story.id, 'down')}
+              >
+                <ArrowDown size={14} strokeWidth={2} absoluteStrokeWidth aria-hidden="true" />
+                <span>Move down</span>
+              </DropdownMenu.Item>
+              <DropdownMenu.Item
+                className="backlog-row-menu-item"
+                disabled={!canMoveUp}
+                onSelect={() => onMoveStory(story.id, 'top')}
+              >
+                <ArrowUpToLine size={14} strokeWidth={2} absoluteStrokeWidth aria-hidden="true" />
+                <span>Move to top</span>
+              </DropdownMenu.Item>
+              <DropdownMenu.Item
+                className="backlog-row-menu-item"
+                disabled={!canMoveDown}
+                onSelect={() => onMoveStory(story.id, 'bottom')}
+              >
+                <ArrowDownToLine size={14} strokeWidth={2} absoluteStrokeWidth aria-hidden="true" />
+                <span>Move to bottom</span>
+              </DropdownMenu.Item>
+            </DropdownMenu.Content>
+          </DropdownMenu.Portal>
+        </DropdownMenu.Root>
       </div>
     </div>
   );

@@ -11,6 +11,15 @@ export interface MilestoneDialogProps {
   onDelete?: (milestoneId: number) => Promise<void> | void;
 }
 
+function formatDateOffset(daysFromToday: number): string {
+  const date = new Date();
+  date.setDate(date.getDate() + daysFromToday);
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
 export function MilestoneDialog({
   open,
   onOpenChange,
@@ -19,22 +28,32 @@ export function MilestoneDialog({
   onDelete,
 }: MilestoneDialogProps) {
   const [name, setName] = useState('');
-  const [estimatedStart, setEstimatedStart] = useState('2027-01-01');
-  const [estimatedFinish, setEstimatedFinish] = useState('2027-01-14');
+  const [estimatedStart, setEstimatedStart] = useState(() => formatDateOffset(0));
+  const [estimatedFinish, setEstimatedFinish] = useState(() => formatDateOffset(13));
   const [closed, setClosed] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const nameInputRef = useRef<HTMLInputElement>(null);
+  const deleteTriggerRef = useRef<HTMLButtonElement>(null);
+  const cancelDeleteRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (open) {
       setName(milestone?.name ?? '');
-      setEstimatedStart(milestone?.estimatedStart ?? '2027-01-01');
-      setEstimatedFinish(milestone?.estimatedFinish ?? '2027-01-14');
+      setEstimatedStart(milestone?.estimatedStart ?? formatDateOffset(0));
+      setEstimatedFinish(milestone?.estimatedFinish ?? formatDateOffset(13));
       setClosed(milestone?.closed ?? false);
+      setConfirmingDelete(false);
       setError(null);
     }
   }, [open, milestone]);
+
+  useEffect(() => {
+    if (confirmingDelete) {
+      cancelDeleteRef.current?.focus();
+    }
+  }, [confirmingDelete]);
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -42,6 +61,10 @@ export function MilestoneDialog({
     if (!trimmed) {
       setError('Sprint name is required.');
       nameInputRef.current?.focus();
+      return;
+    }
+    if (!estimatedStart || !estimatedFinish) {
+      setError('Start and end dates are required.');
       return;
     }
     if (estimatedFinish < estimatedStart) {
@@ -69,17 +92,24 @@ export function MilestoneDialog({
     }
   };
 
-  const handleDelete = async () => {
+  const handleConfirmDelete = async () => {
     if (!milestone || !onDelete) return;
+    setError(null);
     setSubmitting(true);
     try {
       await onDelete(milestone.id);
+      setConfirmingDelete(false);
       onOpenChange(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to delete sprint.');
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const handleCancelDelete = () => {
+    setConfirmingDelete(false);
+    queueMicrotask(() => deleteTriggerRef.current?.focus());
   };
 
   return (
@@ -102,7 +132,7 @@ export function MilestoneDialog({
                   style={{ position: 'static' }}
                   aria-label="Close dialog"
                 >
-                  <X size={16} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" />
+                  <X size={16} strokeWidth={2} absoluteStrokeWidth aria-hidden="true" />
                 </button>
               </Dialog.Close>
             </div>
@@ -124,13 +154,7 @@ export function MilestoneDialog({
                 />
               </div>
 
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)',
-                  gap: '12px',
-                }}
-              >
+              <div className="backlog-form-row">
                 <div className="backlog-field">
                   <label htmlFor="backlog-sprint-start">Start date</label>
                   <input
@@ -173,6 +197,38 @@ export function MilestoneDialog({
                 </label>
               )}
 
+              {milestone && confirmingDelete && (
+                <div
+                  className="backlog-confirm-box"
+                  role="alertdialog"
+                  aria-labelledby="backlog-delete-sprint-heading"
+                >
+                  <p id="backlog-delete-sprint-heading" className="backlog-confirm-text">
+                    Delete &apos;{milestone.name}&apos;? Stories in this sprint will move back to
+                    Backlog.
+                  </p>
+                  <div className="backlog-toolbar-group">
+                    <button
+                      ref={cancelDeleteRef}
+                      type="button"
+                      className="backlog-btn"
+                      disabled={submitting}
+                      onClick={handleCancelDelete}
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      className="backlog-btn backlog-btn-danger-solid"
+                      disabled={submitting}
+                      onClick={handleConfirmDelete}
+                    >
+                      Confirm delete sprint
+                    </button>
+                  </div>
+                </div>
+              )}
+
               {error && (
                 <p id="backlog-sprint-error" role="alert" className="backlog-field-error">
                   {error}
@@ -186,10 +242,11 @@ export function MilestoneDialog({
             >
               {milestone && onDelete && (
                 <button
+                  ref={deleteTriggerRef}
                   type="button"
                   className="backlog-btn backlog-btn-danger"
-                  disabled={submitting}
-                  onClick={handleDelete}
+                  disabled={submitting || confirmingDelete}
+                  onClick={() => setConfirmingDelete(true)}
                 >
                   Delete sprint
                 </button>

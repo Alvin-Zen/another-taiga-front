@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import * as Dialog from '@radix-ui/react-dialog';
 import { Check, X } from 'lucide-react';
 import { formatPoints, getComputableRoles } from '../capacity';
 import type { QuickPickerType } from '../shortcuts';
@@ -37,6 +38,7 @@ const PICKER_TITLES: Record<QuickPickerType, string> = {
 
 /**
  * High-frequency instant-open (0ms enter) quick picker for S/A/P/M/E shortcuts (`DESIGN.md §5–§6`).
+ * Uses Radix Dialog for proper modal focus trapping, Escape/outside-click dismissal, and focus isolation.
  */
 export function QuickPicker({
   pickerType,
@@ -51,7 +53,8 @@ export function QuickPicker({
     const roles = getComputableRoles(project.roles);
     return roles[0]?.id ?? null;
   });
-  const listRef = useRef<HTMLUListElement>(null);
+  const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const roleTabRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   const computableRoles = useMemo(() => getComputableRoles(project.roles), [project.roles]);
 
@@ -177,28 +180,48 @@ export function QuickPicker({
 
   useEffect(() => {
     setActiveIndex(0);
-  }, [pickerType, selectedRoleId]);
+    optionRefs.current = optionRefs.current.slice(0, options.length);
+  }, [pickerType, selectedRoleId, options.length]);
 
-  useEffect(() => {
-    const firstBtn = listRef.current?.querySelector<HTMLButtonElement>('button');
-    firstBtn?.focus();
-  }, [pickerType, selectedRoleId]);
-
-  const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === 'Escape') {
+  const handleRoleTabKeyDown = (
+    event: React.KeyboardEvent<HTMLButtonElement>,
+    currentIndex: number
+  ) => {
+    if (computableRoles.length < 2) return;
+    if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
       event.preventDefault();
-      event.stopPropagation();
-      onClose();
-      return;
+      const delta = event.key === 'ArrowRight' ? 1 : -1;
+      const nextIndex = (currentIndex + delta + computableRoles.length) % computableRoles.length;
+      const nextRole = computableRoles[nextIndex];
+      if (nextRole) {
+        setSelectedRoleId(nextRole.id);
+        roleTabRefs.current[nextIndex]?.focus();
+      }
     }
+  };
+
+  const handleListKeyDown = (event: React.KeyboardEvent<HTMLUListElement>) => {
     if (options.length === 0) return;
 
     if (event.key === 'ArrowDown') {
       event.preventDefault();
-      setActiveIndex((prev) => (prev + 1) % options.length);
+      const nextIndex = (activeIndex + 1) % options.length;
+      setActiveIndex(nextIndex);
+      optionRefs.current[nextIndex]?.focus();
     } else if (event.key === 'ArrowUp') {
       event.preventDefault();
-      setActiveIndex((prev) => (prev - 1 + options.length) % options.length);
+      const prevIndex = (activeIndex - 1 + options.length) % options.length;
+      setActiveIndex(prevIndex);
+      optionRefs.current[prevIndex]?.focus();
+    } else if (event.key === 'Home') {
+      event.preventDefault();
+      setActiveIndex(0);
+      optionRefs.current[0]?.focus();
+    } else if (event.key === 'End') {
+      event.preventDefault();
+      const lastIndex = options.length - 1;
+      setActiveIndex(lastIndex);
+      optionRefs.current[lastIndex]?.focus();
     } else if (event.key === 'Enter') {
       event.preventDefault();
       options[activeIndex]?.onSelect();
@@ -207,126 +230,148 @@ export function QuickPicker({
   };
 
   return (
-    <>
-      <div
-        className="backlog-picker-backdrop"
-        aria-hidden="true"
-        onClick={onClose}
-      />
-      <div
-        className="backlog-picker"
-        role="dialog"
-        aria-modal="true"
-        aria-label={`${PICKER_TITLES[pickerType]} for story #${story.ref}`}
-        data-testid={`quick-picker-${pickerType}`}
-        onKeyDown={handleKeyDown}
-      >
-        <div className="backlog-picker-header">
-          <span>
-            {PICKER_TITLES[pickerType]} · <span className="backlog-tabular">#{story.ref}</span>
-          </span>
-          <button
-            type="button"
-            className="backlog-search-clear"
-            style={{ position: 'static' }}
-            aria-label="Close picker"
-            onClick={onClose}
-          >
-            <X size={14} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" />
-          </button>
-        </div>
-
-        {pickerType === 'points' && computableRoles.length > 1 && (
-          <div
-            role="tablist"
-            aria-label="Computable roles"
-            style={{
-              display: 'flex',
-              flexWrap: 'wrap',
-              gap: '4px',
-              padding: '6px 12px',
-              borderBlockEnd: '1px solid var(--bl-border-hairline)',
-            }}
-          >
-            {computableRoles.map((role) => {
-              const active = role.id === selectedRoleId;
-              return (
-                <button
-                  key={role.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  className={`backlog-btn${active ? ' backlog-btn-active' : ''}`}
-                  onClick={() => setSelectedRoleId(role.id)}
-                >
-                  {role.name}
-                </button>
-              );
-            })}
+    <Dialog.Root
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
+      <Dialog.Portal>
+        <Dialog.Overlay className="backlog-picker-backdrop" />
+        <Dialog.Content
+          className="backlog-picker"
+          aria-describedby={undefined}
+          aria-label={`${PICKER_TITLES[pickerType]} for story #${story.ref}`}
+          data-testid={`quick-picker-${pickerType}`}
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            optionRefs.current[0]?.focus();
+          }}
+        >
+          <div className="backlog-picker-header">
+            <Dialog.Title asChild>
+              <span>
+                {PICKER_TITLES[pickerType]} · <span className="backlog-tabular">#{story.ref}</span>
+              </span>
+            </Dialog.Title>
+            <Dialog.Close asChild>
+              <button
+                type="button"
+                className="backlog-search-clear"
+                style={{ position: 'static' }}
+                aria-label="Close picker"
+              >
+                <X size={14} strokeWidth={2} absoluteStrokeWidth aria-hidden="true" />
+              </button>
+            </Dialog.Close>
           </div>
-        )}
 
-        <ul ref={listRef} className="backlog-picker-list" role="listbox">
-          {options.length === 0 ? (
-            <li className="backlog-empty-state">No options available.</li>
-          ) : (
-            options.map((opt, idx) => (
-              <li key={opt.id} role="none">
-                <button
-                  type="button"
-                  role="option"
-                  aria-selected={opt.selected}
-                  data-active={idx === activeIndex ? 'true' : 'false'}
-                  className="backlog-picker-item"
-                  onMouseEnter={() => setActiveIndex(idx)}
-                  onClick={() => {
-                    opt.onSelect();
-                    onClose();
-                  }}
-                >
-                  <span
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '8px',
-                      minWidth: 0,
+          {pickerType === 'points' && computableRoles.length > 1 && (
+            <div
+              role="tablist"
+              aria-label="Computable roles"
+              style={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                gap: '4px',
+                padding: '6px 12px',
+                borderBlockEnd: '1px solid var(--bl-border-hairline)',
+              }}
+            >
+              {computableRoles.map((role, idx) => {
+                const active = role.id === selectedRoleId;
+                return (
+                  <button
+                    key={role.id}
+                    ref={(el) => {
+                      roleTabRefs.current[idx] = el;
                     }}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    className={`backlog-btn${active ? ' backlog-btn-active' : ''}`}
+                    onKeyDown={(e) => handleRoleTabKeyDown(e, idx)}
+                    onClick={() => setSelectedRoleId(role.id)}
                   >
-                    {opt.color && (
-                      <span
-                        className="backlog-epic-dot"
-                        style={{ backgroundColor: opt.color }}
-                        aria-hidden="true"
-                      />
-                    )}
-                    <span className="backlog-epic-label">{opt.label}</span>
-                  </span>
-                  <span
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '6px',
-                      flexShrink: 0,
-                      color: 'var(--bl-text-muted)',
-                      fontSize: '0.75rem',
-                    }}
-                  >
-                    {opt.meta && <span className="backlog-tabular">{opt.meta}</span>}
-                    {opt.selected && (
-                      <Check
-                        size={14}
-                        strokeWidth={2}
-                        absoluteStrokeWidth
-                        aria-hidden="true"
-                      />
-                    )}
-                  </span>
-                </button>
-              </li>
-            ))
+                    {role.name}
+                  </button>
+                );
+              })}
+            </div>
           )}
-        </ul>
-      </div>
-    </>
+
+          <ul
+            className="backlog-picker-list"
+            role="listbox"
+            aria-label={PICKER_TITLES[pickerType]}
+            onKeyDown={handleListKeyDown}
+          >
+            {options.length === 0 ? (
+              <li className="backlog-empty-state">No options available.</li>
+            ) : (
+              options.map((opt, idx) => (
+                <li key={opt.id} role="none">
+                  <button
+                    ref={(el) => {
+                      optionRefs.current[idx] = el;
+                    }}
+                    type="button"
+                    role="option"
+                    aria-selected={opt.selected}
+                    tabIndex={idx === activeIndex ? 0 : -1}
+                    data-active={idx === activeIndex ? 'true' : 'false'}
+                    className="backlog-picker-item"
+                    onFocus={() => setActiveIndex(idx)}
+                    onMouseEnter={() => setActiveIndex(idx)}
+                    onClick={() => {
+                      opt.onSelect();
+                      onClose();
+                    }}
+                  >
+                    <span
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '8px',
+                        minWidth: 0,
+                      }}
+                    >
+                      {opt.color && (
+                        <span
+                          className="backlog-epic-dot"
+                          style={{ backgroundColor: opt.color }}
+                          aria-hidden="true"
+                        />
+                      )}
+                      <span className="backlog-epic-label">{opt.label}</span>
+                    </span>
+                    <span
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        flexShrink: 0,
+                        color: 'var(--bl-text-muted)',
+                        fontSize: '0.75rem',
+                      }}
+                    >
+                      {opt.meta && <span className="backlog-tabular">{opt.meta}</span>}
+                      {opt.selected && (
+                        <Check
+                          size={14}
+                          strokeWidth={2}
+                          absoluteStrokeWidth
+                          aria-hidden="true"
+                        />
+                      )}
+                    </span>
+                  </button>
+                </li>
+              ))
+            )}
+          </ul>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 }

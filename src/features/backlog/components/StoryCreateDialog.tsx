@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
 import type { BacklogMilestone, BacklogStatus } from '../types';
@@ -38,6 +38,30 @@ export function StoryCreateDialog({
 
   const singleInputRef = useRef<HTMLInputElement>(null);
   const bulkInputRef = useRef<HTMLTextAreaElement>(null);
+  const wasOpenRef = useRef(false);
+
+  useEffect(() => {
+    const justOpened = open && !wasOpenRef.current;
+    wasOpenRef.current = open;
+    if (!open) return;
+
+    const defaultIsValid =
+      defaultMilestoneId !== null && milestones.some((m) => m.id === defaultMilestoneId);
+
+    if (justOpened) {
+      setStatusId(statuses[0] ? String(statuses[0].id) : '');
+      setMilestoneId(defaultIsValid ? String(defaultMilestoneId) : '');
+      setError(null);
+      return;
+    }
+
+    if (milestoneId && !milestones.some((m) => String(m.id) === milestoneId)) {
+      setMilestoneId(defaultIsValid ? String(defaultMilestoneId) : '');
+    }
+    if (statusId && !statuses.some((s) => String(s.id) === statusId)) {
+      setStatusId(statuses[0] ? String(statuses[0].id) : '');
+    }
+  }, [open, defaultMilestoneId, milestones, statuses, milestoneId, statusId]);
 
   const resetAndClose = () => {
     setSingleTitle('');
@@ -106,7 +130,7 @@ export function StoryCreateDialog({
                   style={{ position: 'static' }}
                   aria-label="Close dialog"
                 >
-                  <X size={16} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" />
+                  <X size={16} strokeWidth={2} absoluteStrokeWidth aria-hidden="true" />
                 </button>
               </Dialog.Close>
             </div>
@@ -174,13 +198,7 @@ export function StoryCreateDialog({
                 </div>
               )}
 
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)',
-                  gap: '12px',
-                }}
-              >
+              <div className="backlog-form-row">
                 <div className="backlog-field">
                   <label htmlFor="backlog-create-status">Initial status</label>
                   <select

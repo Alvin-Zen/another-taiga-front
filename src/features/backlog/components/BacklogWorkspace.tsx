@@ -23,10 +23,12 @@ import type {
   BacklogProject,
   BacklogStory,
   BacklogViewMode,
+  BulkOrderItem,
   MilestoneInput,
   StoryPatch,
 } from '../types';
-import { useDebouncedBulkOrder } from '../useDebouncedBulkOrder';
+import { useDebouncedBulkOrder, type BulkOrderErrorContext } from '../useDebouncedBulkOrder';
+import type { StoryMoveDirection } from './BacklogRow';
 import { MilestoneDialog } from './MilestoneDialog';
 import { QuickPicker } from './QuickPicker';
 import { RoleCapacityBar } from './RoleCapacityBar';
@@ -131,6 +133,7 @@ export function BacklogWorkspace({
   const [focusedRef, setFocusedRef] = useState<number | null>(
     () => initialStories[0]?.ref ?? null
   );
+  const [focusRequestToken, setFocusRequestToken] = useState(0);
   const [activePicker, setActivePicker] = useState<{
     type: QuickPickerType;
     storyRef: number;
@@ -150,16 +153,58 @@ export function BacklogWorkspace({
 
   const searchInputRef = useRef<HTMLInputElement>(null);
   const lastFocusedRefBeforeOverlay = useRef<HTMLElement | null>(null);
-
-  const { scheduleReorder } = useDebouncedBulkOrder({
-    delayMs: debounceOrderMs,
-    onCommit: adapter?.bulkUpdateBacklogOrder,
-  });
+  const latestEpochByBucketRef = useRef<Map<number | null, number>>(new Map());
+  const pendingOrderSnapshotsRef = useRef<
+    Map<number | null, Map<number, Pick<BacklogStory, 'milestone' | 'backlogOrder' | 'sprintOrder'>>>
+  >(new Map());
 
   const announce = useCallback((message: string) => {
     setAnnouncement('');
     queueMicrotask(() => setAnnouncement(message));
   }, []);
+
+  const commitBulkOrder = useCallback(
+    async (milestoneId: number | null, items: BulkOrderItem[], clientEpoch: number) => {
+      if (!adapter?.bulkUpdateBacklogOrder) return;
+      await adapter.bulkUpdateBacklogOrder(milestoneId, items, clientEpoch);
+      if ((latestEpochByBucketRef.current.get(milestoneId) ?? clientEpoch) === clientEpoch) {
+        pendingOrderSnapshotsRef.current.delete(milestoneId);
+      }
+    },
+    [adapter]
+  );
+
+  const handleBulkOrderError = useCallback(
+    (error: unknown, { milestoneId, epoch }: BulkOrderErrorContext) => {
+      const latestForBucket = latestEpochByBucketRef.current.get(milestoneId) ?? epoch;
+      if (epoch < latestForBucket) return;
+
+      const bucketSnapshot = pendingOrderSnapshotsRef.current.get(milestoneId);
+      pendingOrderSnapshotsRef.current.delete(milestoneId);
+      if (bucketSnapshot && bucketSnapshot.size > 0) {
+        setStories((prev) =>
+          prev.map((story) => {
+            const restored = bucketSnapshot.get(story.id);
+            return restored ? { ...story, ...restored } : story;
+          })
+        );
+      }
+
+      const reason = error instanceof Error && error.message ? error.message : 'Request failed';
+      const destName =
+        milestoneId === null
+          ? 'Backlog'
+          : milestones.find((m) => m.id === milestoneId)?.name ?? 'Sprint';
+      announce(`Failed to save order for ${destName} (${reason}). Reverted changes; try again.`);
+    },
+    [milestones, announce]
+  );
+
+  const { scheduleReorder } = useDebouncedBulkOrder({
+    delayMs: debounceOrderMs,
+    onCommit: commitBulkOrder,
+    onError: handleBulkOrderError,
+  });
 
   const filteredStories = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -243,14 +288,26 @@ export function BacklogWorkspace({
       announce(message);
 
       if (adapter?.patchStory) {
-        Promise.resolve(adapter.patchStory(target.id, patch, target.version)).catch(
-          () => {
+        Promise.resolve(adapter.patchStory(target.id, patch, target.version))
+          .then((serverStory) => {
+            if (serverStory) {
+              setStories((prev) =>
+                prev.map((item) =>
+                  item.id === target.id ? { ...item, ...serverStory } : item
+                )
+              );
+            }
+          })
+          .catch((error: unknown) => {
             setStories((prev) =>
               prev.map((item) => (item.id === target.id ? previousSnapshot : item))
             );
-            announce(`Failed to update #${storyRef}; reverted changes.`);
-          }
-        );
+            const reason =
+              error instanceof Error && error.message ? error.message : 'Request failed';
+            announce(
+              `Failed to update #${storyRef} (${reason}). Reverted changes; try again.`
+            );
+          });
       }
     },
     [stories, adapter, announce]
@@ -272,8 +329,27 @@ export function BacklogWorkspace({
       );
       if (orderedItems.length === 0) return;
 
+      let bucketSnapshot = pendingOrderSnapshotsRef.current.get(destMilestoneId);
+      if (!bucketSnapshot) {
+        bucketSnapshot = new Map();
+        pendingOrderSnapshotsRef.current.set(destMilestoneId, bucketSnapshot);
+      }
+      for (const item of orderedItems) {
+        if (!bucketSnapshot.has(item.us_id)) {
+          const prevStory = stories.find((s) => s.id === item.us_id);
+          if (prevStory) {
+            bucketSnapshot.set(item.us_id, {
+              milestone: prevStory.milestone,
+              backlogOrder: prevStory.backlogOrder,
+              sprintOrder: prevStory.sprintOrder,
+            });
+          }
+        }
+      }
+
       setStories(nextStories);
-      scheduleReorder(destMilestoneId, orderedItems);
+      const epoch = scheduleReorder(destMilestoneId, orderedItems);
+      latestEpochByBucketRef.current.set(destMilestoneId, epoch);
       const destName =
         destMilestoneId === null
           ? 'Backlog'
@@ -281,6 +357,61 @@ export function BacklogWorkspace({
       announce(`Reordered ${draggedIds.length} story(ies) in ${destName}`);
     },
     [stories, milestones, scheduleReorder, announce]
+  );
+
+  const handleMoveStoryInBucket = useCallback(
+    (storyId: number, direction: StoryMoveDirection) => {
+      const target = stories.find((s) => s.id === storyId);
+      if (!target) return;
+
+      const bucket = stories
+        .filter((s) => s.milestone === target.milestone)
+        .sort((a, b) =>
+          target.milestone === null
+            ? a.backlogOrder - b.backlogOrder
+            : a.sprintOrder - b.sprintOrder
+        );
+      const currentIdx = bucket.findIndex((s) => s.id === storyId);
+      if (currentIdx < 0) return;
+
+      let anchor: BacklogStory | undefined;
+      let edge: 'top' | 'bottom' = 'top';
+      let verb = '';
+
+      if (direction === 'up') {
+        if (currentIdx <= 0) return;
+        anchor = bucket[currentIdx - 1];
+        edge = 'top';
+        verb = 'up in';
+      } else if (direction === 'down') {
+        if (currentIdx >= bucket.length - 1) return;
+        anchor = bucket[currentIdx + 1];
+        edge = 'bottom';
+        verb = 'down in';
+      } else if (direction === 'top') {
+        if (currentIdx <= 0) return;
+        anchor = bucket[0];
+        edge = 'top';
+        verb = 'to top of';
+      } else {
+        if (currentIdx >= bucket.length - 1) return;
+        anchor = bucket[bucket.length - 1];
+        edge = 'bottom';
+        verb = 'to bottom of';
+      }
+
+      if (!anchor) return;
+      handleDropStory([target.id], anchor.id, target.milestone, edge);
+      setFocusedRef(target.ref);
+      setFocusRequestToken((t) => t + 1);
+
+      const destName =
+        target.milestone === null
+          ? 'Backlog'
+          : milestones.find((m) => m.id === target.milestone)?.name ?? 'Sprint';
+      announce(`Moved #${target.ref} ${verb} ${destName}`);
+    },
+    [stories, milestones, handleDropStory, announce]
   );
 
   const handleToggleSelect = useCallback((storyId: number) => {
@@ -431,11 +562,25 @@ export function BacklogWorkspace({
   // Global keyboard shortcuts with 100% input / CodeMirror `.cm-editor` silent bypass
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.metaKey || event.ctrlKey || event.altKey) return;
       if (isTextInputTarget(event.target)) return;
       if (createDialogOpen || milestoneDialogState.open || activePicker) return;
 
       const key = event.key;
+
+      // Single-key/chord keyboard reordering alternative (WCAG 2.5.7 / ADR-0001 §4.1)
+      if (event.altKey && !event.metaKey && !event.ctrlKey) {
+        if (key === 'ArrowUp' || key === 'ArrowDown') {
+          const activeRef = resolveActiveStoryRef(hoveredRef, focusedRef);
+          if (activeRef === null) return;
+          const activeStory = stories.find((s) => s.ref === activeRef);
+          if (!activeStory) return;
+          event.preventDefault();
+          handleMoveStoryInBucket(activeStory.id, key === 'ArrowUp' ? 'up' : 'down');
+        }
+        return;
+      }
+
+      if (event.metaKey || event.ctrlKey) return;
 
       if (key === 'j' || key === 'J') {
         if (visibleOrderedStories.length === 0) return;
@@ -448,6 +593,7 @@ export function BacklogWorkspace({
             ? 0
             : Math.min(visibleOrderedStories.length - 1, currentIdx + 1);
         setFocusedRef(visibleOrderedStories[nextIdx]!.ref);
+        setFocusRequestToken((t) => t + 1);
         return;
       }
 
@@ -459,6 +605,7 @@ export function BacklogWorkspace({
         );
         const prevIdx = currentIdx <= 0 ? 0 : currentIdx - 1;
         setFocusedRef(visibleOrderedStories[prevIdx]!.ref);
+        setFocusRequestToken((t) => t + 1);
         return;
       }
 
@@ -487,7 +634,15 @@ export function BacklogWorkspace({
       const activeRef = resolveActiveStoryRef(hoveredRef, focusedRef);
       if (activeRef === null) return;
 
-      if (key === ' ') {
+      if (key === ' ' || key === 'Enter') {
+        const el = event.target as HTMLElement | null;
+        if (
+          el &&
+          typeof el.closest === 'function' &&
+          el.closest('button, a, [role="menuitem"], [role="tab"], input[type="checkbox"]')
+        ) {
+          return;
+        }
         event.preventDefault();
         handleOpenPeek(activeRef);
         return;
@@ -505,6 +660,7 @@ export function BacklogWorkspace({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
+    stories,
     visibleOrderedStories,
     focusedRef,
     hoveredRef,
@@ -513,6 +669,7 @@ export function BacklogWorkspace({
     milestoneDialogState.open,
     selectedIds,
     handleOpenPeek,
+    handleMoveStoryInBucket,
   ]);
 
   const activePickerStory = activePicker
@@ -545,7 +702,7 @@ export function BacklogWorkspace({
               aria-pressed={viewMode === 'single'}
               onClick={() => setViewMode('single')}
             >
-              <List size={14} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" />
+              <List size={14} strokeWidth={2} absoluteStrokeWidth aria-hidden="true" />
               <span>Single list</span>
             </button>
             <button
@@ -558,7 +715,7 @@ export function BacklogWorkspace({
             >
               <Columns2
                 size={14}
-                strokeWidth={1.75}
+                strokeWidth={2}
                 absoluteStrokeWidth
                 aria-hidden="true"
               />
@@ -569,7 +726,7 @@ export function BacklogWorkspace({
           <div className="backlog-search-wrap">
             <Search
               size={14}
-              strokeWidth={1.75}
+              strokeWidth={1.5}
               absoluteStrokeWidth
               className="backlog-search-icon"
               aria-hidden="true"
@@ -590,7 +747,7 @@ export function BacklogWorkspace({
                 aria-label="Clear filter"
                 onClick={() => setSearchQuery('')}
               >
-                <X size={12} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" />
+                <X size={12} strokeWidth={1.5} absoluteStrokeWidth aria-hidden="true" />
               </button>
             )}
           </div>
@@ -642,7 +799,7 @@ export function BacklogWorkspace({
                 >
                   <ArrowRightLeft
                     size={14}
-                    strokeWidth={1.75}
+                    strokeWidth={2}
                     absoluteStrokeWidth
                     className="backlog-rtl-flip"
                     aria-hidden="true"
@@ -693,11 +850,13 @@ export function BacklogWorkspace({
                 emptyText="No stories in the backlog pool."
                 selectedIds={selectedIds}
                 focusedRef={focusedRef}
+                focusRequestToken={focusRequestToken}
                 testId="backlog-pool-list"
                 onToggleSelect={handleToggleSelect}
                 onHoverChange={setHoveredRef}
                 onFocusStory={setFocusedRef}
                 onOpenPeek={handleOpenPeek}
+                onMoveStory={handleMoveStoryInBucket}
                 onDropStory={handleDropStory}
               />
             </section>
@@ -745,7 +904,7 @@ export function BacklogWorkspace({
                     >
                       <Settings2
                         size={14}
-                        strokeWidth={1.75}
+                        strokeWidth={2}
                         absoluteStrokeWidth
                         aria-hidden="true"
                       />
@@ -774,11 +933,13 @@ export function BacklogWorkspace({
                 emptyText="Drag stories here or press M on any row to plan this sprint."
                 selectedIds={selectedIds}
                 focusedRef={focusedRef}
+                focusRequestToken={focusRequestToken}
                 testId="target-sprint-list"
                 onToggleSelect={handleToggleSelect}
                 onHoverChange={setHoveredRef}
                 onFocusStory={setFocusedRef}
                 onOpenPeek={handleOpenPeek}
+                onMoveStory={handleMoveStoryInBucket}
                 onDropStory={handleDropStory}
               />
             </section>
@@ -837,10 +998,12 @@ export function BacklogWorkspace({
                       emptyText="No stories scheduled in this sprint."
                       selectedIds={selectedIds}
                       focusedRef={focusedRef}
+                      focusRequestToken={focusRequestToken}
                       onToggleSelect={handleToggleSelect}
                       onHoverChange={setHoveredRef}
                       onFocusStory={setFocusedRef}
                       onOpenPeek={handleOpenPeek}
+                      onMoveStory={handleMoveStoryInBucket}
                       onDropStory={handleDropStory}
                     />
                   </section>
@@ -868,11 +1031,13 @@ export function BacklogWorkspace({
                 emptyText="No stories in the backlog pool."
                 selectedIds={selectedIds}
                 focusedRef={focusedRef}
+                focusRequestToken={focusRequestToken}
                 testId="backlog-pool-list"
                 onToggleSelect={handleToggleSelect}
                 onHoverChange={setHoveredRef}
                 onFocusStory={setFocusedRef}
                 onOpenPeek={handleOpenPeek}
+                onMoveStory={handleMoveStoryInBucket}
                 onDropStory={handleDropStory}
               />
             </section>
