@@ -1,5 +1,6 @@
 import { CompletionContext } from '@codemirror/autocomplete';
 import { EditorState } from '@codemirror/state';
+import { EditorView } from '@codemirror/view';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { isEditableTarget } from '../command-palette/activeStoryTarget';
@@ -19,6 +20,19 @@ import {
   type StoryDetailAdapter,
   type StoryProjectMetadata,
 } from './index';
+
+// CodeMirror measures line rects via Range APIs that jsdom omits.
+if (typeof Range !== 'undefined' && !Range.prototype.getClientRects) {
+  Range.prototype.getClientRects = () => ({
+    length: 0,
+    item: () => null,
+    [Symbol.iterator]: function* () {},
+  }) as DOMRectList;
+}
+if (typeof Range !== 'undefined' && !Range.prototype.getBoundingClientRect) {
+  Range.prototype.getBoundingClientRect = () =>
+    ({ x: 0, y: 0, width: 0, height: 0, top: 0, right: 0, bottom: 0, left: 0, toJSON: () => ({}) }) as DOMRect;
+}
 
 afterEach(() => {
   cleanup();
@@ -153,11 +167,14 @@ function makeAdapter(overrides: Partial<StoryDetailAdapter> = {}): StoryDetailAd
       isClosed,
       version: task.version + 1,
     })),
-    addComment: vi.fn(async (_story, body) => ({
-      id: 'c-2',
-      author: { id: 10, username: 'alice', fullName: 'Alice Lin', avatarUrl: null },
-      body,
-      createdAt: '2026-12-31T11:00:00Z',
+    addComment: vi.fn(async (story, body) => ({
+      comment: {
+        id: `c-${story.version + 1}`,
+        author: { id: 10, username: 'alice', fullName: 'Alice Lin', avatarUrl: null },
+        body,
+        createdAt: '2026-12-31T11:00:00Z',
+      },
+      version: story.version + 1,
     })),
     ...overrides,
   };
@@ -229,21 +246,76 @@ describe('Lossless Markdown invariant', () => {
     expect(cmContent.closest('.cm-editor')).not.toBeNull();
     expect(isEditableTarget(cmContent)).toBe(true);
   });
+
+  it('reuses the same EditorView across edits without references and across Write/Split switches', () => {
+    const onChange = vi.fn();
+    const { rerender } = render(
+      <MarkdownEditor value="Initial text" onChange={onChange} />
+    );
+
+    const initialEditorDom = screen.getByTestId('story-markdown-input').closest('.cm-editor');
+    const initialView = EditorView.findFromDOM(initialEditorDom as HTMLElement);
+    expect(initialView).not.toBeNull();
+
+    // Simulate parent re-renders on every keystroke with omitted references/members
+    rerender(<MarkdownEditor value="Initial text!" onChange={onChange} />);
+    const afterTypingDom = screen.getByTestId('story-markdown-input').closest('.cm-editor');
+    expect(EditorView.findFromDOM(afterTypingDom as HTMLElement)).toBe(initialView);
+
+    // Switching Write -> Split must reuse the same EditorView instance
+    fireEvent.click(screen.getByRole('button', { name: 'Split' }));
+    const afterSplitDom = screen.getByTestId('story-markdown-input').closest('.cm-editor');
+    expect(EditorView.findFromDOM(afterSplitDom as HTMLElement)).toBe(initialView);
+  });
+
+  it('preserves CRLF bytes and does not emit onChange when externally syncing CRLF into empty/LF editor', () => {
+    const onChange = vi.fn();
+    const { rerender } = render(<MarkdownEditor value="" onChange={onChange} />);
+
+    const editorDom = screen.getByTestId('story-markdown-input').closest('.cm-editor') as HTMLElement;
+    const view = EditorView.findFromDOM(editorDom);
+    expect(view).not.toBeNull();
+
+    rerender(<MarkdownEditor value={COMPLEX_LOSSLESS_MARKDOWN} onChange={onChange} />);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(view?.state.sliceDoc()).toBe(COMPLEX_LOSSLESS_MARKDOWN);
+
+    // Switching from LF text to CRLF text must also stay byte-lossless without firing onChange
+    rerender(<MarkdownEditor value={'alpha\nbeta'} onChange={onChange} />);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(view?.state.sliceDoc()).toBe('alpha\nbeta');
+
+    rerender(<MarkdownEditor value={'gamma\r\ndelta'} onChange={onChange} />);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(view?.state.sliceDoc()).toBe('gamma\r\ndelta');
+
+    // Editing a CRLF document must emit CRLF (sliceDoc), never normalized LF (doc.toString)
+    view?.dispatch({
+      changes: { from: 0, to: 5, insert: 'ALPHA' },
+    });
+    expect(onChange).toHaveBeenLastCalledWith('ALPHA\r\ndelta');
+  });
 });
 
 describe('Safe GFM preview & sanitization', () => {
-  it('blocks javascript:, vbscript:, and data: URLs while allowing safe links', () => {
+  it('blocks javascript:, vbscript:, data:, and protocol-relative URLs while allowing safe links', () => {
     expect(sanitizePreviewUrl('javascript:alert(1)', 'link')).toBe('');
     expect(sanitizePreviewUrl('vbscript:msgbox(1)', 'link')).toBe('');
     expect(sanitizePreviewUrl('data:text/html,<script>alert(1)</script>', 'link')).toBe('');
+    expect(sanitizePreviewUrl('//evil.example/phish', 'link')).toBe('');
+    expect(sanitizePreviewUrl('//evil.example/tracker.png', 'image')).toBe('');
+    expect(sanitizePreviewUrl('/\\evil.example/phish', 'link')).toBe('');
+    expect(sanitizePreviewUrl('\\\\evil.example\\phish', 'link')).toBe('');
     expect(sanitizePreviewUrl('https://example.com/docs', 'link')).toBe('https://example.com/docs');
     expect(sanitizePreviewUrl('/project/demo/us/14', 'link')).toBe('/project/demo/us/14');
     expect(sanitizePreviewUrl('mailto:team@example.com', 'link')).toBe('mailto:team@example.com');
   });
 
-  it('renders GFM tables safely and neutralizes dangerous links and raw HTML', () => {
+  it('renders GFM tables safely and neutralizes dangerous links, protocol-relative URLs, and raw HTML', () => {
     const dangerousMd = [
       '[Click me](javascript:alert(1))',
+      '',
+      '[Phish](//evil.example/login)',
       '',
       '<img src=x onerror=alert(1)>',
       '',
@@ -316,7 +388,7 @@ describe('Attachment validation & autocomplete', () => {
     expect(uploadAttachment).not.toHaveBeenCalled();
   });
 
-  it('provides #ref and @username autocomplete options', () => {
+  it('provides #ref and @username autocomplete options and ignores emails or URL anchors', () => {
     const source = buildStoryMentionSource(
       SAMPLE_METADATA.references ?? [],
       SAMPLE_METADATA.members
@@ -325,10 +397,18 @@ describe('Attachment validation & autocomplete', () => {
     const refState = EditorState.create({ doc: 'See #1' });
     const refResult = source(new CompletionContext(refState, refState.doc.length, true));
     expect(refResult?.options.map((o) => o.label)).toEqual(['#14', '#15']);
+    expect(refResult?.from).toBe(4);
 
     const userState = EditorState.create({ doc: 'Ping @a' });
     const userResult = source(new CompletionContext(userState, userState.doc.length, true));
     expect(userResult?.options.map((o) => o.label)).toEqual(['@alice', '@bob']);
+    expect(userResult?.from).toBe(5);
+
+    const emailState = EditorState.create({ doc: 'alice@example.com' });
+    expect(source(new CompletionContext(emailState, emailState.doc.length, false))).toBeNull();
+
+    const anchorState = EditorState.create({ doc: 'https://example.com#section' });
+    expect(source(new CompletionContext(anchorState, anchorState.doc.length, false))).toBeNull();
   });
 });
 
@@ -350,6 +430,11 @@ describe('3-way OCC detection & visual diff resolution', () => {
     const latestOverlap = makeStory({ version: 8, subject: 'Server title', statusId: 1 });
     const overlapDiff = computeThreeWayDiff(base, { subject: 'Local title' }, latestOverlap);
     expect(overlapDiff.overlappingKeys).toEqual(['subject']);
+
+    // Converged fields (local and server changed to the same value) do not trigger conflict
+    const latestConverged = makeStory({ version: 8, subject: 'Same title', statusId: 1 });
+    const convergedDiff = computeThreeWayDiff(base, { subject: 'Same title' }, latestConverged);
+    expect(convergedDiff.overlappingKeys).toEqual([]);
   });
 
   it('shows non-blocking notice on silent disjoint-field auto-rebase', async () => {
@@ -440,7 +525,8 @@ describe('3-way OCC detection & visual diff resolution', () => {
     });
   });
 
-  it('supports adding tasks, toggling tasks, and posting comments', async () => {
+  it('supports adding tasks, toggling checkbox tasks, and advancing version on comments', async () => {
+    const onStoryUpdated = vi.fn();
     const adapter = makeAdapter();
     render(
       <StoryDetailPanel
@@ -450,6 +536,7 @@ describe('3-way OCC detection & visual diff resolution', () => {
         story={makeStory()}
         metadata={SAMPLE_METADATA}
         adapter={adapter}
+        onStoryUpdated={onStoryUpdated}
       />
     );
 
@@ -462,9 +549,17 @@ describe('3-way OCC detection & visual diff resolution', () => {
       expect(screen.getByText('Add OCC unit tests')).toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Complete task #101' }));
+    const checkbox = screen.getByRole('checkbox', { name: 'Complete task #101' });
+    expect(checkbox).toHaveAttribute('aria-checked', 'false');
+    fireEvent.click(checkbox);
     await waitFor(() => {
       expect(adapter.toggleTask).toHaveBeenCalledTimes(1);
+    });
+    await waitFor(() => {
+      expect(screen.getByRole('checkbox', { name: 'Reopen task #101' })).toHaveAttribute(
+        'aria-checked',
+        'true'
+      );
     });
 
     fireEvent.change(screen.getByLabelText('New comment'), {
@@ -475,5 +570,72 @@ describe('3-way OCC detection & visual diff resolution', () => {
     await waitFor(() => {
       expect(screen.getByText('Looks ready for review.')).toBeInTheDocument();
     });
+    expect(screen.getByText('v8')).toBeInTheDocument();
+    expect(onStoryUpdated).toHaveBeenCalledWith(expect.objectContaining({ version: 8 }));
+
+    // Posting a second comment must send the incremented version (8) instead of stale (7)
+    fireEvent.change(screen.getByLabelText('New comment'), {
+      target: { value: 'Second comment.' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Post comment' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Second comment.')).toBeInTheDocument();
+    });
+    expect(vi.mocked(adapter.addComment).mock.calls[1]?.[0].version).toBe(8);
+    expect(screen.getByText('v9')).toBeInTheDocument();
+  });
+
+  it('resets form state and save target when switching story prop in Peek Dock mode', async () => {
+    const adapter = makeAdapter();
+    const story14 = makeStory({ id: 488, ref: 14, subject: 'Story 14', version: 7 });
+    const story15 = makeStory({
+      id: 489,
+      ref: 15,
+      subject: 'Story 15',
+      description: 'Second story description\r\nline 2',
+      version: 3,
+      tasks: [],
+      comments: [],
+    });
+
+    const { rerender } = render(
+      <StoryDetailPanel
+        projectId={3}
+        usRef={14}
+        mode="dock"
+        story={story14}
+        metadata={SAMPLE_METADATA}
+        adapter={adapter}
+      />
+    );
+
+    expect(screen.getByText('US-#14')).toBeInTheDocument();
+    expect((screen.getByLabelText('Story title') as HTMLTextAreaElement).value).toBe('Story 14');
+
+    rerender(
+      <StoryDetailPanel
+        projectId={3}
+        usRef={15}
+        mode="dock"
+        story={story15}
+        metadata={SAMPLE_METADATA}
+        adapter={adapter}
+      />
+    );
+
+    expect(screen.getByText('US-#15')).toBeInTheDocument();
+    expect(screen.getByText('v3')).toBeInTheDocument();
+    const titleInput = screen.getByLabelText('Story title') as HTMLTextAreaElement;
+    expect(titleInput.value).toBe('Story 15');
+
+    fireEvent.change(titleInput, { target: { value: 'Story 15 updated' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    await waitFor(() => {
+      expect(adapter.patchStory).toHaveBeenCalledTimes(1);
+    });
+    expect(vi.mocked(adapter.patchStory).mock.calls[0]?.[0].id).toBe(489);
+    expect(vi.mocked(adapter.patchStory).mock.calls[0]?.[0].version).toBe(3);
   });
 });

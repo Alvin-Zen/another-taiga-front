@@ -155,8 +155,8 @@
   flex-direction: column;
   gap: 16px;
   min-width: 0;
-  padding: 16px;
-  border-radius: var(--radius-card-sm);
+  padding: var(--padding-card-lg);
+  border-radius: var(--radius-card-lg);
   background-color: var(--surface-subtle);
 }
 
@@ -220,7 +220,8 @@
 .sd-title-input:focus-visible {
   background-color: var(--surface-canvas);
   border-color: var(--focus-ring);
-  outline: none;
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
 }
 
 @media (hover: hover) {
@@ -335,9 +336,47 @@
   cursor: pointer;
 }
 
+.sd-tag-remove:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  border-radius: var(--radius-control-sm);
+}
+
 @media (hover: hover) {
   .sd-tag-remove:hover {
     color: var(--color-danger-text);
+  }
+}
+
+.sd-task-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  padding: 2px;
+  border: 0;
+  border-radius: var(--radius-control-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition-property: color, background-color;
+  transition-duration: var(--duration-hover);
+  transition-timing-function: var(--ease-out);
+}
+
+.sd-task-toggle[data-checked='true'] {
+  color: var(--color-accent-solid);
+}
+
+.sd-task-toggle:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+@media (hover: hover) {
+  .sd-task-toggle:hover {
+    color: var(--color-accent-text);
+    background-color: var(--surface-hover);
   }
 }
 
@@ -481,7 +520,8 @@
   gap: 5px;
   min-height: 26px;
   padding-block: 2px;
-  padding-inline: 8px;
+  padding-inline-start: 6px;
+  padding-inline-end: 8px;
   border: 1px solid transparent;
   border-radius: var(--radius-control-sm);
   background-color: transparent;
@@ -493,6 +533,11 @@
   transition-property: background-color, color;
   transition-duration: var(--duration-hover);
   transition-timing-function: var(--ease-out);
+}
+
+.sd-editor-tab:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
 }
 
 .sd-editor-tab[data-active='true'] {
@@ -584,6 +629,80 @@
 
 [data-theme='dark'] .sd-cm-host .cm-line {
   color: var(--text-primary);
+}
+
+/* CodeMirror autocomplete tooltip styled with semantic OKLCH popover tokens */
+.sd-cm-host .cm-tooltip {
+  z-index: var(--z-popover);
+  border: 1px solid transparent;
+  border-radius: var(--radius-popover);
+  background-color: var(--surface-popover);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-popover);
+  font-family: var(--font-sans);
+  overflow: hidden;
+}
+
+.sd-cm-host .cm-tooltip.cm-tooltip-autocomplete > ul {
+  margin: 0;
+  padding: 4px;
+  max-height: 220px;
+  min-width: 220px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  list-style: none;
+}
+
+.sd-cm-host .cm-tooltip.cm-tooltip-autocomplete > ul > li {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  padding-block: 5px;
+  padding-inline: 8px;
+  border-radius: var(--radius-control-sm);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.sd-cm-host .cm-completionIcon {
+  display: none;
+}
+
+@media (hover: hover) {
+  .sd-cm-host .cm-tooltip.cm-tooltip-autocomplete > ul > li:not([aria-selected]):hover {
+    background-color: var(--surface-hover);
+  }
+}
+
+.sd-cm-host .cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected] {
+  background-color: var(--color-accent-solid);
+  color: var(--text-on-accent);
+}
+
+.sd-cm-host .cm-completionLabel {
+  min-width: 48px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.sd-cm-host .cm-completionDetail {
+  margin-inline-start: 0;
+  color: var(--text-secondary);
+  font-style: normal;
+  opacity: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sd-cm-host .cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected] .cm-completionDetail {
+  color: var(--text-on-accent);
+  opacity: 0.92;
 }
 
 .sd-preview-pane {

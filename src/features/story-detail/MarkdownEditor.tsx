@@ -1,9 +1,9 @@
 import { markdown } from '@codemirror/lang-markdown';
-import { EditorState } from '@codemirror/state';
+import { Annotation, Compartment, EditorState, type Extension } from '@codemirror/state';
 import { EditorView, keymap, placeholder as cmPlaceholder } from '@codemirror/view';
 import { minimalSetup } from 'codemirror';
 import { Eye, Columns2, Pencil, Upload } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Button, Icon } from '../../components/ui';
@@ -32,6 +32,11 @@ export interface MarkdownEditorProps {
   ariaLabel?: string;
 }
 
+const EMPTY_REFERENCES: StoryReferenceOption[] = [];
+const EMPTY_MEMBERS: StoryUserRef[] = [];
+
+const externalSyncAnnotation = Annotation.define<boolean>();
+
 function detectLineSeparator(text: string): '\r\n' | '\n' {
   if (text.includes('\r\n') && !text.replace(/\r\n/g, '').includes('\n')) {
     return '\r\n';
@@ -44,8 +49,8 @@ export function MarkdownEditor({
   onChange,
   onUploadAttachment,
   maxUploadFileSize = null,
-  references = [],
-  members = [],
+  references = EMPTY_REFERENCES,
+  members = EMPTY_MEMBERS,
   placeholder = 'Add description in Markdown. Use # for references, @ for mentions, or paste images.',
   disabled = false,
   defaultViewMode = 'edit',
@@ -55,6 +60,8 @@ export function MarkdownEditor({
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [isUploading, setIsUploading] = useState(false);
 
+  const showEditor = viewMode !== 'preview';
+
   const editorHostRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const viewRef = useRef<EditorView | null>(null);
@@ -62,7 +69,19 @@ export function MarkdownEditor({
   const onUploadRef = useRef(onUploadAttachment);
   const maxSizeRef = useRef(maxUploadFileSize);
   const lastExternalValueRef = useRef(value);
-  const hasLocalEditRef = useRef(false);
+  const currentLineSeparatorRef = useRef<'\r\n' | '\n'>(detectLineSeparator(value));
+  const disabledRef = useRef(disabled);
+  const placeholderRef = useRef(placeholder);
+  const ariaLabelRef = useRef(ariaLabel);
+  const referencesRef = useRef(references);
+  const membersRef = useRef(members);
+
+  const autocompleteCompartmentRef = useRef(new Compartment());
+  const lineSeparatorCompartmentRef = useRef(new Compartment());
+  const readOnlyCompartmentRef = useRef(new Compartment());
+  const editableCompartmentRef = useRef(new Compartment());
+  const placeholderCompartmentRef = useRef(new Compartment());
+  const contentAttrsCompartmentRef = useRef(new Compartment());
 
   useEffect(() => {
     onChangeRef.current = onChange;
@@ -75,6 +94,14 @@ export function MarkdownEditor({
   useEffect(() => {
     maxSizeRef.current = maxUploadFileSize;
   }, [maxUploadFileSize]);
+
+  useEffect(() => {
+    disabledRef.current = disabled;
+    placeholderRef.current = placeholder;
+    ariaLabelRef.current = ariaLabel;
+    referencesRef.current = references;
+    membersRef.current = members;
+  }, [ariaLabel, disabled, members, placeholder, references]);
 
   const insertTextAtCursor = useCallback((snippet: string) => {
     const view = viewRef.current;
@@ -133,64 +160,73 @@ export function MarkdownEditor({
     handleFilesRef.current = handleFiles;
   }, [handleFiles]);
 
-  const autocompleteExtension = useMemo(
-    () => createStoryAutocompleteExtension(references, members),
-    [references, members]
+  const buildExtensions = useCallback(
+    (lineSeparator: '\r\n' | '\n'): Extension[] => [
+      minimalSetup,
+      markdown(),
+      autocompleteCompartmentRef.current.of(
+        createStoryAutocompleteExtension(referencesRef.current, membersRef.current)
+      ),
+      lineSeparatorCompartmentRef.current.of(EditorState.lineSeparator.of(lineSeparator)),
+      readOnlyCompartmentRef.current.of(EditorState.readOnly.of(disabledRef.current)),
+      editableCompartmentRef.current.of(EditorView.editable.of(!disabledRef.current)),
+      EditorView.lineWrapping,
+      placeholderCompartmentRef.current.of(cmPlaceholder(placeholderRef.current)),
+      contentAttrsCompartmentRef.current.of(
+        EditorView.contentAttributes.of({
+          'aria-label': ariaLabelRef.current,
+          'data-testid': 'story-markdown-input',
+        })
+      ),
+      keymap.of([
+        {
+          key: 'Mod-Enter',
+          run: () => false,
+        },
+      ]),
+      EditorView.domEventHandlers({
+        paste(event) {
+          const clipboardFiles = Array.from(event.clipboardData?.files ?? []);
+          if (clipboardFiles.length === 0) return false;
+          event.preventDefault();
+          void handleFilesRef.current(clipboardFiles);
+          return true;
+        },
+        drop(event) {
+          const droppedFiles = Array.from(event.dataTransfer?.files ?? []);
+          if (droppedFiles.length === 0) return false;
+          event.preventDefault();
+          void handleFilesRef.current(droppedFiles);
+          return true;
+        },
+      }),
+      EditorView.updateListener.of((update) => {
+        if (!update.docChanged) return;
+        // Ignore programmatic external sync transactions to preserve lossless invariants.
+        if (update.transactions.some((tr) => tr.annotation(externalSyncAnnotation))) {
+          return;
+        }
+        const next = update.state.sliceDoc();
+        lastExternalValueRef.current = next;
+        onChangeRef.current(next);
+      }),
+    ],
+    []
   );
 
+  // Mount/destroy EditorView only when switching between preview-only and editor modes.
+  // Switching between Write and Split reuses the exact same EditorView instance.
   useEffect(() => {
-    if (viewMode === 'preview') return;
+    if (!showEditor) return;
     const host = editorHostRef.current;
     if (!host) return;
 
     const lineSeparator = detectLineSeparator(lastExternalValueRef.current);
+    currentLineSeparatorRef.current = lineSeparator;
 
     const state = EditorState.create({
       doc: lastExternalValueRef.current,
-      extensions: [
-        minimalSetup,
-        markdown(),
-        autocompleteExtension,
-        EditorState.lineSeparator.of(lineSeparator),
-        EditorState.readOnly.of(disabled),
-        EditorView.editable.of(!disabled),
-        EditorView.lineWrapping,
-        cmPlaceholder(placeholder),
-        EditorView.contentAttributes.of({
-          'aria-label': ariaLabel,
-          'data-testid': 'story-markdown-input',
-        }),
-        keymap.of([
-          {
-            key: 'Mod-Enter',
-            run: () => false,
-          },
-        ]),
-        EditorView.domEventHandlers({
-          paste(event) {
-            const clipboardFiles = Array.from(event.clipboardData?.files ?? []);
-            if (clipboardFiles.length === 0) return false;
-            event.preventDefault();
-            void handleFilesRef.current(clipboardFiles);
-            return true;
-          },
-          drop(event) {
-            const droppedFiles = Array.from(event.dataTransfer?.files ?? []);
-            if (droppedFiles.length === 0) return false;
-            event.preventDefault();
-            void handleFilesRef.current(droppedFiles);
-            return true;
-          },
-        }),
-        EditorView.updateListener.of((update) => {
-          if (!update.docChanged) return;
-          // Only mutate external value on real edits, keeping untouched buffers byte-identical.
-          hasLocalEditRef.current = true;
-          const next = update.state.doc.toString();
-          lastExternalValueRef.current = next;
-          onChangeRef.current(next);
-        }),
-      ],
+      extensions: buildExtensions(lineSeparator),
     });
 
     const view = new EditorView({ state, parent: host });
@@ -200,24 +236,88 @@ export function MarkdownEditor({
       view.destroy();
       viewRef.current = null;
     };
-  }, [ariaLabel, autocompleteExtension, disabled, placeholder, viewMode]);
+  }, [buildExtensions, showEditor]);
+
+  // Reconfigure dynamic compartments in place without destroying EditorView.
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    view.dispatch({
+      annotations: externalSyncAnnotation.of(true),
+      effects: autocompleteCompartmentRef.current.reconfigure(
+        createStoryAutocompleteExtension(references, members)
+      ),
+    });
+  }, [references, members]);
+
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    view.dispatch({
+      annotations: externalSyncAnnotation.of(true),
+      effects: [
+        readOnlyCompartmentRef.current.reconfigure(EditorState.readOnly.of(disabled)),
+        editableCompartmentRef.current.reconfigure(EditorView.editable.of(!disabled)),
+      ],
+    });
+  }, [disabled]);
+
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    view.dispatch({
+      annotations: externalSyncAnnotation.of(true),
+      effects: placeholderCompartmentRef.current.reconfigure(cmPlaceholder(placeholder)),
+    });
+  }, [placeholder]);
+
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    view.dispatch({
+      annotations: externalSyncAnnotation.of(true),
+      effects: contentAttrsCompartmentRef.current.reconfigure(
+        EditorView.contentAttributes.of({
+          'aria-label': ariaLabel,
+          'data-testid': 'story-markdown-input',
+        })
+      ),
+    });
+  }, [ariaLabel]);
 
   // Synchronize external resets (e.g., Cancel, server rebase, switching stories)
-  // without mutating an untouched raw buffer.
+  // without mutating CRLF bytes or emitting spurious onChange callbacks.
   useEffect(() => {
     if (value === lastExternalValueRef.current) return;
     lastExternalValueRef.current = value;
-    hasLocalEditRef.current = false;
 
     const view = viewRef.current;
-    if (!view) return;
-    const current = view.state.doc.toString();
+    if (!view) {
+      currentLineSeparatorRef.current = detectLineSeparator(value);
+      return;
+    }
+
+    const nextLineSeparator = detectLineSeparator(value);
+    if (nextLineSeparator !== currentLineSeparatorRef.current) {
+      currentLineSeparatorRef.current = nextLineSeparator;
+      // Rebuild EditorState with the new lineSeparator so CodeMirror never normalizes CRLF -> LF.
+      view.setState(
+        EditorState.create({
+          doc: value,
+          extensions: buildExtensions(nextLineSeparator),
+        })
+      );
+      return;
+    }
+
+    const current = view.state.sliceDoc();
     if (current === value) return;
 
     view.dispatch({
-      changes: { from: 0, to: current.length, insert: value },
+      changes: { from: 0, to: view.state.doc.length, insert: value },
+      annotations: externalSyncAnnotation.of(true),
     });
-  }, [value]);
+  }, [buildExtensions, value]);
 
   const handleFileInputChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const selected = Array.from(event.target.files ?? []);
@@ -228,11 +328,10 @@ export function MarkdownEditor({
   return (
     <div className="sd-editor" data-view-mode={viewMode}>
       <div className="sd-editor-toolbar">
-        <div className="sd-editor-tabs" role="tablist" aria-label="Description mode">
+        <div className="sd-editor-tabs" role="group" aria-label="Description mode">
           <button
             type="button"
-            role="tab"
-            aria-selected={viewMode === 'edit'}
+            aria-pressed={viewMode === 'edit'}
             className="sd-editor-tab"
             data-active={viewMode === 'edit' ? 'true' : 'false'}
             onClick={() => setViewMode('edit')}
@@ -242,8 +341,7 @@ export function MarkdownEditor({
           </button>
           <button
             type="button"
-            role="tab"
-            aria-selected={viewMode === 'split'}
+            aria-pressed={viewMode === 'split'}
             className="sd-editor-tab"
             data-active={viewMode === 'split' ? 'true' : 'false'}
             onClick={() => setViewMode('split')}
@@ -253,8 +351,7 @@ export function MarkdownEditor({
           </button>
           <button
             type="button"
-            role="tab"
-            aria-selected={viewMode === 'preview'}
+            aria-pressed={viewMode === 'preview'}
             className="sd-editor-tab"
             data-active={viewMode === 'preview' ? 'true' : 'false'}
             onClick={() => setViewMode('preview')}

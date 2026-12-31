@@ -121,6 +121,11 @@ export interface StoryMutationResult {
   rebasedFields: string[];
 }
 
+export interface StoryCommentResult {
+  comment: StoryComment;
+  version: number;
+}
+
 export interface StoryDetailAdapter {
   patchStory: (
     story: StoryDetail,
@@ -138,7 +143,7 @@ export interface StoryDetailAdapter {
     subject: string
   ) => Promise<StoryTask>;
   toggleTask: (task: StoryTask, isClosed: boolean) => Promise<StoryTask>;
-  addComment: (story: StoryDetail, body: string) => Promise<StoryComment>;
+  addComment: (story: StoryDetail, body: string) => Promise<StoryCommentResult>;
 }
 
 export interface StoryDetailPanelProps {

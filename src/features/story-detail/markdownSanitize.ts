@@ -9,6 +9,11 @@ export function sanitizePreviewUrl(rawUrl: string, kind: 'link' | 'image' = 'lin
   const trimmed = rawUrl.trim();
   if (!trimmed) return '';
 
+  // Block protocol-relative URLs (e.g. //evil.example, /\evil.example, \\evil.example).
+  if (trimmed.startsWith('//') || trimmed.startsWith('/\\') || trimmed.startsWith('\\\\')) {
+    return '';
+  }
+
   // Relative paths, fragments, and query links are safe.
   if (
     trimmed.startsWith('/') ||

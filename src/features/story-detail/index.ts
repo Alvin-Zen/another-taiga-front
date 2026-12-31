@@ -35,6 +35,7 @@ export { StoryDetailPanel } from './StoryDetailPanel';
 export type {
   StoryAttachment,
   StoryComment,
+  StoryCommentResult,
   StoryDetail,
   StoryDetailAdapter,
   StoryDetailMode,

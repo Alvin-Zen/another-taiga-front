@@ -89,7 +89,10 @@ export function computeThreeWayDiff(
 
     if (serverChanged) serverChangedKeys.push(key);
     if (localChanged) localChangedKeys.push(key);
-    if (serverChanged && localChanged) overlappingKeys.push(key);
+    // Exclude fields where both local and server converged to the exact same value.
+    if (serverChanged && localChanged && !deepEqual(localPatch[key], latestServer[key])) {
+      overlappingKeys.push(key);
+    }
   }
 
   return { serverChangedKeys, localChangedKeys, overlappingKeys };

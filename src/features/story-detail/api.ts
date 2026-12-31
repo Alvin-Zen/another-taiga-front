@@ -8,7 +8,7 @@ import {
 } from './occ';
 import type {
   StoryAttachment,
-  StoryComment,
+  StoryCommentResult,
   StoryDetail,
   StoryDetailAdapter,
   StoryMutationResult,
@@ -99,6 +99,21 @@ function toTaigaPatchPayload(patch: StoryPatch, version: number): Record<string,
   return payload;
 }
 
+async function readHttpErrorBody(error: HTTPError): Promise<unknown> {
+  // ky v2 consumes the response body before throwing HTTPError and exposes parsed JSON on `error.data`.
+  if (error.data !== undefined) {
+    return error.data;
+  }
+  if (!error.response.bodyUsed) {
+    try {
+      return await error.response.clone().json();
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
 export interface CreateTaigaStoryAdapterOptions {
   apiBaseUrl: string;
   getAuthToken: () => string | null;
@@ -154,12 +169,7 @@ export function createTaigaStoryDetailAdapter(
         };
       } catch (error) {
         if (!(error instanceof HTTPError)) throw error;
-        let errorBody: unknown = null;
-        try {
-          errorBody = await error.response.clone().json();
-        } catch {
-          errorBody = null;
-        }
+        const errorBody = await readHttpErrorBody(error);
         if (!isOccConflictResponse(error.response.status, errorBody)) {
           throw error;
         }
@@ -238,8 +248,15 @@ export function createTaigaStoryDetailAdapter(
 
     async toggleTask(task: StoryTask, isClosed: boolean): Promise<StoryTask> {
       const status = isClosed
-        ? options.defaultClosedTaskStatusId ?? task.statusId
-        : options.defaultOpenTaskStatusId ?? task.statusId;
+        ? options.defaultClosedTaskStatusId
+        : options.defaultOpenTaskStatusId;
+      if (status === undefined) {
+        throw new Error(
+          isClosed
+            ? 'Missing defaultClosedTaskStatusId required to close tasks.'
+            : 'Missing defaultOpenTaskStatusId required to reopen tasks.'
+        );
+      }
       const raw = await client
         .patch(`tasks/${task.id}`, {
           json: {
@@ -261,27 +278,52 @@ export function createTaigaStoryDetailAdapter(
       };
     },
 
-    async addComment(story: StoryDetail, body: string): Promise<StoryComment> {
-      const raw = await client
-        .patch(`userstories/${story.id}`, {
-          json: {
-            comment: body,
-            version: story.version,
+    async addComment(story: StoryDetail, body: string): Promise<StoryCommentResult> {
+      const buildCommentResult = (version: number): StoryCommentResult => ({
+        comment: {
+          id: `comment-${version}-${Date.now()}`,
+          author: {
+            id: 0,
+            username: 'you',
+            fullName: 'You',
+            avatarUrl: null,
           },
-        })
-        .json();
-      TaigaStoryResponseSchema.parse(raw);
-      return {
-        id: `comment-${Date.now()}`,
-        author: {
-          id: 0,
-          username: 'you',
-          fullName: 'You',
-          avatarUrl: null,
+          body,
+          createdAt: new Date().toISOString(),
         },
-        body,
-        createdAt: new Date().toISOString(),
-      };
+        version,
+      });
+
+      try {
+        const raw = await client
+          .patch(`userstories/${story.id}`, {
+            json: {
+              comment: body,
+              version: story.version,
+            },
+          })
+          .json();
+        const parsed = TaigaStoryResponseSchema.parse(raw);
+        return buildCommentResult(parsed.version);
+      } catch (error) {
+        if (!(error instanceof HTTPError)) throw error;
+        const errorBody = await readHttpErrorBody(error);
+        if (!isOccConflictResponse(error.response.status, errorBody)) {
+          throw error;
+        }
+
+        const latestServer = await fetchLatestStory(story);
+        const retryRaw = await client
+          .patch(`userstories/${story.id}`, {
+            json: {
+              comment: body,
+              version: latestServer.version,
+            },
+          })
+          .json();
+        const retryParsed = TaigaStoryResponseSchema.parse(retryRaw);
+        return buildCommentResult(retryParsed.version);
+      }
     },
   };
 }
