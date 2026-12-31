@@ -41,6 +41,7 @@ export function LoginPage({
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (isSubmitting) return;
     clearError();
 
     const trimmedUser = username.trim();

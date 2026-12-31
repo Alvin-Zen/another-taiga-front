@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -87,55 +88,65 @@ export function PreferencesProvider({
     initialTheme !== undefined ? initialTheme : readInitialTheme()
   );
 
+  const sidebarCollapsedRef = useRef(sidebarCollapsed);
+  const densityRef = useRef(density);
+  const themeRef = useRef(theme);
+
   useEffect(() => {
+    sidebarCollapsedRef.current = sidebarCollapsed;
+  }, [sidebarCollapsed]);
+
+  useEffect(() => {
+    densityRef.current = density;
     applyDensityToDom(density);
   }, [density]);
 
   useEffect(() => {
+    themeRef.current = theme;
     document.documentElement.dataset.theme = theme;
   }, [theme]);
 
   const setSidebarCollapsed = useCallback((collapsed: boolean) => {
+    sidebarCollapsedRef.current = collapsed;
     setSidebarCollapsedState(collapsed);
     writeStorageItem(SIDEBAR_STORAGE_KEY, String(collapsed));
   }, []);
 
   const toggleSidebar = useCallback(() => {
-    setSidebarCollapsedState((prev) => {
-      const next = !prev;
-      writeStorageItem(SIDEBAR_STORAGE_KEY, String(next));
-      return next;
-    });
+    const next = !sidebarCollapsedRef.current;
+    sidebarCollapsedRef.current = next;
+    setSidebarCollapsedState(next);
+    writeStorageItem(SIDEBAR_STORAGE_KEY, String(next));
   }, []);
 
   const setDensity = useCallback((nextDensity: DensityMode) => {
+    densityRef.current = nextDensity;
     setDensityState(nextDensity);
     writeStorageItem(DENSITY_STORAGE_KEY, nextDensity);
     applyDensityToDom(nextDensity);
   }, []);
 
   const toggleDensity = useCallback(() => {
-    setDensityState((prev) => {
-      const next: DensityMode = prev === 'compact' ? 'comfortable' : 'compact';
-      writeStorageItem(DENSITY_STORAGE_KEY, next);
-      applyDensityToDom(next);
-      return next;
-    });
+    const next: DensityMode = densityRef.current === 'compact' ? 'comfortable' : 'compact';
+    densityRef.current = next;
+    setDensityState(next);
+    writeStorageItem(DENSITY_STORAGE_KEY, next);
+    applyDensityToDom(next);
   }, []);
 
   const setTheme = useCallback((nextTheme: ThemeMode) => {
+    themeRef.current = nextTheme;
     setThemeState(nextTheme);
     writeStorageItem(THEME_STORAGE_KEY, nextTheme);
     switchThemeInstant(nextTheme);
   }, []);
 
   const toggleTheme = useCallback(() => {
-    setThemeState((prev) => {
-      const next: ThemeMode = prev === 'light' ? 'dark' : 'light';
-      writeStorageItem(THEME_STORAGE_KEY, next);
-      switchThemeInstant(next);
-      return next;
-    });
+    const next: ThemeMode = themeRef.current === 'light' ? 'dark' : 'light';
+    themeRef.current = next;
+    setThemeState(next);
+    writeStorageItem(THEME_STORAGE_KEY, next);
+    switchThemeInstant(next);
   }, []);
 
   const value = useMemo<PreferencesContextValue>(

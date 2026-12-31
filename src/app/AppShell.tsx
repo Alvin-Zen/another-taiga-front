@@ -132,6 +132,7 @@ export function AppShell({
         className="shell-nav-item"
         data-active={isActive ? 'true' : 'false'}
         aria-current={isActive ? 'page' : undefined}
+        aria-label={sidebarCollapsed ? label : undefined}
         onClick={() => onNavigateView?.(item.key)}
       >
         <span className="shell-nav-icon" aria-hidden="true">
@@ -258,13 +259,15 @@ export function AppShell({
               onClick={toggleDensity}
               aria-pressed={density === 'comfortable'}
               aria-label={t(locale, 'densityToggleLabel')}
+              leadingIcon={
+                <Icon icon={density === 'compact' ? Rows4 : Rows3} size={14} textWeight={500} />
+              }
               title={
                 density === 'compact'
                   ? t(locale, 'densityCompact')
                   : t(locale, 'densityComfortable')
               }
             >
-              <Icon icon={density === 'compact' ? Rows4 : Rows3} size={14} textWeight={500} />
               <span className="shell-density-label tabular-nums">
                 {density === 'compact'
                   ? t(locale, 'densityCompact')

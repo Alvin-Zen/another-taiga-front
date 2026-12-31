@@ -55,6 +55,11 @@ describe('AppShell', () => {
     expect(nav).toHaveAttribute('data-collapsed', 'true');
     expect(window.localStorage.getItem(SIDEBAR_STORAGE_KEY)).toBe('true');
 
+    // WCAG 2.2 SC 4.1.2: collapsed 48px icon-only rail buttons retain accessible names
+    for (const label of ['Kanban', 'Backlog', 'Epics', 'Issues', 'Wiki', 'Admin']) {
+      expect(within(nav).getByRole('button', { name: label })).toBeInTheDocument();
+    }
+
     fireEvent.keyDown(window, { key: '[' });
     expect(nav).toHaveAttribute('data-collapsed', 'false');
     expect(window.localStorage.getItem(SIDEBAR_STORAGE_KEY)).toBe('false');
@@ -228,5 +233,60 @@ describe('AppShell', () => {
       expect(screen.getByText('Available in Legacy Taiga')).toBeInTheDocument();
     });
     expect(screen.getByText('/project/demo/admin/members')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Sign out/i })).not.toBeInTheDocument();
+  });
+
+  it('navigates from /login?next=... preserving query params and mounting Peek Dock via real router', async () => {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const history = createMemoryHistory({
+      initialEntries: ['/login?next=%2Fproject%2Fdemo%2Fkanban%3Fpeek%3Dus-13'],
+    });
+    const router = createAppRouter({ config: baseConfig, history });
+    const loginFn = vi.fn().mockResolvedValue({
+      authToken: 'token-123',
+      refreshToken: 'refresh-123',
+      user: { id: 1, username: 'alice', fullName: 'Alice' },
+    });
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify([]), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    );
+
+    try {
+      render(
+        <QueryClientProvider client={queryClient}>
+          <AuthProvider apiBaseUrl={baseConfig.api} initialSession={null} loginFn={loginFn}>
+            <PreferencesProvider>
+              <ActiveStoryTargetProvider>
+                <RouterProvider router={router} />
+              </ActiveStoryTargetProvider>
+            </PreferencesProvider>
+          </AuthProvider>
+        </QueryClientProvider>
+      );
+
+      await waitFor(() => {
+        expect(screen.getByRole('heading', { name: 'Sign in to Taiga' })).toBeInTheDocument();
+      });
+
+      fireEvent.change(screen.getByLabelText('Username or email'), { target: { value: 'alice' } });
+      fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'secret' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+
+      await waitFor(() => {
+        expect(screen.getByRole('heading', { name: 'Kanban Workbench' })).toBeInTheDocument();
+      });
+
+      expect(router.state.location.pathname).toBe('/project/demo/kanban');
+      expect((router.state.location.search as { peek?: string }).peek).toBe('us-13');
+      expect(screen.getByRole('complementary', { name: 'Peek Dock #13' })).toBeInTheDocument();
+      expect(screen.getByText('demo · #13')).toBeInTheDocument();
+    } finally {
+      fetchSpy.mockRestore();
+    }
   });
 });

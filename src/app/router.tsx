@@ -107,7 +107,7 @@ export function createAppRouter({ config, history }: AppRouterDeps) {
           nextPath={search.next}
           onSuccess={(redirectPath) => {
             const safePath = sanitizeNextPath(redirectPath, '/');
-            void navigate({ to: safePath });
+            void navigate({ href: safePath });
           }}
         />
       );
@@ -206,7 +206,7 @@ export function createAppRouter({ config, history }: AppRouterDeps) {
         userDisplayName={session?.user?.fullName}
         onSelectProject={handleSelectProject}
         onNavigateView={handleNavigateView}
-        onLogout={handleLogout}
+        onLogout={session ? handleLogout : undefined}
         filterSlot={
           activeView === 'kanban' || activeView === 'backlog' || activeView === 'epics' ? (
             <InlineFilterSlot
@@ -279,10 +279,14 @@ export function createAppRouter({ config, history }: AppRouterDeps) {
               params: { projectSlug: slug },
             });
           }}
-          onLogout={() => {
-            logout();
-            void navigate({ to: '/login', search: { next: undefined } });
-          }}
+          onLogout={
+            session
+              ? () => {
+                  logout();
+                  void navigate({ to: '/login', search: { next: undefined } });
+                }
+              : undefined
+          }
         >
           <section className="shell-stage-stub" aria-labelledby="home-heading">
             <div className="shell-stub-card surface-bordered">

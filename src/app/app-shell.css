@@ -206,6 +206,8 @@
   width: 100%;
   padding-inline: var(--space-2);
   border-radius: var(--radius-control);
+  border: 1px solid transparent;
+  box-shadow: var(--shadow-border);
   background-color: var(--surface-subtle);
   color: var(--text-secondary);
 }
@@ -383,7 +385,7 @@
 
 .shell-stub-card {
   width: min(520px, 100%);
-  padding: var(--space-6);
+  padding: var(--padding-card-lg);
   border-radius: var(--radius-card-lg);
   background-color: var(--surface-card);
   display: flex;

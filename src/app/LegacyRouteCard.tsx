@@ -39,6 +39,7 @@ export function LegacyRouteCard({
               type="button"
               className="ui-btn"
               data-variant="secondary"
+              data-leading-icon="true"
               onClick={onBackToKanban}
             >
               <Icon icon={ArrowLeft} size={14} textWeight={500} directional />
@@ -51,6 +52,7 @@ export function LegacyRouteCard({
             rel="noopener noreferrer"
             className="ui-btn"
             data-variant="primary"
+            data-trailing-icon="true"
           >
             <span>{t(locale, 'openLegacyTaiga')}</span>
             <Icon icon={ExternalLink} size={14} textWeight={500} directional />
