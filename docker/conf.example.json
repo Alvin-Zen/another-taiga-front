@@ -1,0 +1,15 @@
+{
+  "api": "/api/v1/",
+  "eventsUrl": null,
+  "eventsMaxMissedHeartbeats": 5,
+  "eventsHeartbeatIntervalTime": 60000,
+  "eventsReconnectTryInterval": 10000,
+  "defaultLanguage": "en",
+  "publicRegisterEnabled": false,
+  "loginFormType": "normal",
+  "contribPlugins": [],
+  "maxUploadFileSize": null,
+  "enableGithubAuth": false,
+  "enableGitlabAuth": false,
+  "enableOidcAuth": false
+}
