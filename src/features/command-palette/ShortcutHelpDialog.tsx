@@ -1,0 +1,112 @@
+import * as Dialog from '@radix-ui/react-dialog';
+import { X } from 'lucide-react';
+import { useRef } from 'react';
+import { SHORTCUT_DEFINITIONS } from './shortcuts';
+import type { ShortcutDefinition, ShortcutHelpDialogProps } from './types';
+import './command-palette.css';
+
+const GROUP_ORDER: readonly { key: ShortcutDefinition['group']; title: string }[] = [
+  { key: 'global', title: 'Global' },
+  { key: 'navigation', title: 'Navigation & Peek Dock' },
+  { key: 'quick-edit', title: 'Row Quick Edit (ActiveStoryTarget)' },
+];
+
+/**
+ * Centered keyboard shortcuts cheat sheet modal triggered by `?`.
+ *
+ * Motion contract (DESIGN.md §5):
+ * - Enter: 200ms ease-out from scale(0.98).
+ * - Exit: 150ms ease-out to scale(0.99).
+ * - Restores focus to the previous element on close.
+ */
+export function ShortcutHelpDialog({
+  open,
+  onOpenChange,
+  shortcuts = SHORTCUT_DEFINITIONS,
+}: ShortcutHelpDialogProps) {
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+  const closeBtnRef = useRef<HTMLButtonElement | null>(null);
+
+  const handleOpenAutoFocus = () => {
+    if (typeof document !== 'undefined') {
+      const active = document.activeElement;
+      if (
+        active instanceof HTMLElement &&
+        active !== document.body &&
+        active !== closeBtnRef.current
+      ) {
+        previousFocusRef.current = active;
+      } else {
+        previousFocusRef.current = null;
+      }
+    }
+  };
+
+  const handleCloseAutoFocus = (event: Event) => {
+    const previous = previousFocusRef.current;
+    if (previous && previous.isConnected && typeof previous.focus === 'function') {
+      event.preventDefault();
+      previous.focus();
+      previousFocusRef.current = null;
+    }
+  };
+
+  return (
+    <Dialog.Root open={open} onOpenChange={onOpenChange}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="cp-overlay" />
+        <Dialog.Content
+          className="cp-help-shell"
+          onOpenAutoFocus={handleOpenAutoFocus}
+          onCloseAutoFocus={handleCloseAutoFocus}
+        >
+          <div className="cp-help-header">
+            <div>
+              <Dialog.Title className="cp-help-title">
+                Keyboard Shortcuts
+              </Dialog.Title>
+              <Dialog.Description className="cp-help-desc">
+                Single-key commands bypass automatically inside inputs and editors.
+              </Dialog.Description>
+            </div>
+            <Dialog.Close asChild>
+              <button
+                ref={closeBtnRef}
+                type="button"
+                className="cp-close-btn"
+                aria-label="Close keyboard shortcuts"
+              >
+                <X size={16} strokeWidth={1.5} absoluteStrokeWidth aria-hidden="true" />
+              </button>
+            </Dialog.Close>
+          </div>
+
+          <div className="cp-help-body">
+            {GROUP_ORDER.map((group) => {
+              const items = shortcuts.filter((item) => item.group === group.key);
+              if (items.length === 0) return null;
+              return (
+                <section key={group.key} aria-labelledby={`cp-help-group-${group.key}`}>
+                  <h3
+                    id={`cp-help-group-${group.key}`}
+                    className="cp-help-section-title"
+                  >
+                    {group.title}
+                  </h3>
+                  <ul className="cp-help-list">
+                    {items.map((item) => (
+                      <li key={item.id} className="cp-help-row">
+                        <span className="cp-help-label">{item.label}</span>
+                        <kbd className="cp-kbd">{item.displayKeys}</kbd>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              );
+            })}
+          </div>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
