@@ -1,0 +1,30 @@
+/* Concentric border radii derived via calc(): R_outer = R_inner + padding (+ border) */
+/* Valid for nested surfaces with even padding <= 24px (DESIGN.md §3, ADR-0001 §5). */
+
+:root {
+  --radius-control: 0.375rem; /* 6px: buttons, inputs, badges, menu items */
+  --radius-control-sm: 0.25rem; /* 4px: micro tags, compact pills */
+  --radius-pill: 9999px;
+
+  --padding-card-sm: 0.5rem; /* 8px */
+  --padding-card-md: 0.75rem; /* 12px */
+  --padding-card-lg: 1rem; /* 16px */
+
+  /* Shadow-bordered (border width accounted visually) concentric outer radii */
+  --radius-card-sm: calc(var(--radius-control) + var(--padding-card-sm)); /* 14px */
+  --radius-card-md: calc(var(--radius-control) + var(--padding-card-md)); /* 18px */
+  --radius-card-lg: calc(var(--radius-control) + var(--padding-card-lg)); /* 22px */
+
+  /* Explicitly bordered (1px border) concentric outer radii */
+  --radius-card-sm-bordered: calc(var(--radius-control) + var(--padding-card-sm) + 1px);
+  --radius-card-md-bordered: calc(var(--radius-control) + var(--padding-card-md) + 1px);
+  --radius-card-lg-bordered: calc(var(--radius-control) + var(--padding-card-lg) + 1px);
+
+  /* Overlay surfaces */
+  --radius-popover: calc(var(--radius-control) + 0.25rem); /* 10px */
+  --radius-dialog: calc(var(--radius-control) + 0.5rem); /* 14px */
+  --radius-drawer: var(--radius-control);
+
+  /* Density-linked outer radius (uses --card-pad from tokens.css) */
+  --radius-density-card: calc(var(--radius-control) + var(--card-pad, var(--padding-card-sm)));
+}
