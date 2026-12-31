@@ -36,17 +36,91 @@ function extractLicenseString(entry) {
 
 /**
  * Rejects GPL / AGPL copyleft dependencies.
- * For SPDX OR expressions (dual-licensed), passes only if at least one branch
- * is free of GPL/AGPL terms.
+ * Evaluates SPDX boolean expressions with standard precedence: () > AND > OR.
+ * A branch is considered disallowed if choosing it would require GPL/AGPL terms.
  */
 const COPYLEFT_RE = /(?:^|[^A-Za-z0-9])A?GPL(?:[-.\s]?\d|\b)/i;
 
+function tokenizeSpdx(expr) {
+  const tokens = [];
+  const re = /\(|\)|[^\s()]+/g;
+  let match;
+  while ((match = re.exec(expr)) !== null) {
+    tokens.push(match[0]);
+  }
+  return tokens;
+}
+
 function isDisallowedCopyleft(licenseExpr) {
   if (!licenseExpr) return false;
-  const cleaned = licenseExpr.replace(/[()]/g, ' ').trim();
-  const orBranches = cleaned.split(/\s+OR\s+/i).map((part) => part.trim()).filter(Boolean);
-  if (orBranches.length === 0) return false;
-  return orBranches.every((branch) => COPYLEFT_RE.test(branch));
+  const tokens = tokenizeSpdx(licenseExpr.trim());
+  if (tokens.length === 0) return false;
+
+  let pos = 0;
+  let parseError = false;
+
+  // Returns true if the expression forces a disallowed GPL/AGPL license
+  function parseOr() {
+    let result = parseAnd();
+    while (pos < tokens.length && tokens[pos].toUpperCase() === 'OR') {
+      pos += 1;
+      const right = parseAnd();
+      result = result && right;
+    }
+    return result;
+  }
+
+  function parseAnd() {
+    let result = parsePrimary();
+    while (pos < tokens.length && tokens[pos].toUpperCase() === 'AND') {
+      pos += 1;
+      const right = parsePrimary();
+      result = result || right;
+    }
+    return result;
+  }
+
+  function parsePrimary() {
+    const token = tokens[pos];
+    if (!token) {
+      parseError = true;
+      return false;
+    }
+    if (token === '(') {
+      pos += 1;
+      const inner = parseOr();
+      if (tokens[pos] === ')') {
+        pos += 1;
+      } else {
+        parseError = true;
+      }
+      return inner;
+    }
+    if (token === ')') {
+      parseError = true;
+      return false;
+    }
+    const parts = [token];
+    pos += 1;
+    // Consume multi-word identifiers like "GPL 3.0" or "MIT WITH Classpath-exception-2.0"
+    while (
+      pos < tokens.length &&
+      tokens[pos] !== '(' &&
+      tokens[pos] !== ')' &&
+      tokens[pos].toUpperCase() !== 'AND' &&
+      tokens[pos].toUpperCase() !== 'OR'
+    ) {
+      parts.push(tokens[pos]);
+      pos += 1;
+    }
+    return COPYLEFT_RE.test(parts.join(' '));
+  }
+
+  const disallowed = parseOr();
+  if (parseError || pos !== tokens.length) {
+    return COPYLEFT_RE.test(licenseExpr);
+  }
+  return disallowed;
 }
 
 function checkPackageLockLicenses() {
@@ -136,11 +210,16 @@ function walkSourceFiles(dir) {
   return results.sort();
 }
 
+const JS_QUOTE_PREFIX_KEYWORD_RE =
+  /(?:^|[^A-Za-z0-9_$])(?:return|case|typeof|void|delete|in|of|new|throw|yield|await|else|do)$/;
+
 /**
  * Replaces comments with spaces while preserving newline positions for accurate
  * line-number reporting. Respects string quotes so URLs or CSS strings stay intact.
+ * In TSX files, skips apostrophes attached to words (e.g. "Don't", "users'")
+ * so JSX text contractions do not swallow subsequent comments.
  */
-function stripComments(source, { allowLineComments }) {
+function stripComments(source, { allowLineComments, isTsx = false }) {
   let out = '';
   let i = 0;
   let quote = null;
@@ -161,6 +240,15 @@ function stripComments(source, { allowLineComments }) {
       }
       i += 1;
       continue;
+    }
+
+    if (ch === "'" && isTsx && i > 0 && /[A-Za-z0-9]/.test(source[i - 1])) {
+      const lookback = source.slice(Math.max(0, i - 16), i);
+      if (!JS_QUOTE_PREFIX_KEYWORD_RE.test(lookback)) {
+        out += ch;
+        i += 1;
+        continue;
+      }
     }
 
     if (ch === '"' || ch === "'" || (allowLineComments && ch === '`')) {
@@ -327,7 +415,8 @@ function checkSourceFiles() {
   for (const filePath of files) {
     const raw = fs.readFileSync(filePath, 'utf8');
     const isCss = filePath.endsWith('.css');
-    const stripped = stripComments(raw, { allowLineComments: !isCss });
+    const isTsx = filePath.endsWith('.tsx');
+    const stripped = stripComments(raw, { allowLineComments: !isCss, isTsx });
 
     if (isCss) {
       checkCssBareHover(filePath, stripped);
