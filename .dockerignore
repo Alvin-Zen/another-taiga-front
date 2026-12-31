@@ -1,0 +1,7 @@
+node_modules
+dist
+coverage
+.git
+.gh
+conf.local.json
+*.log
