@@ -77,7 +77,7 @@ export function parsePaginationHeaders(
 ): PaginationMeta {
   const rawPaginated = headers.get('x-paginated');
   const meta: PaginationMeta = {
-    paginated: rawPaginated === 'true',
+    paginated: rawPaginated?.toLowerCase() === 'true',
     paginatedBy: parseIntHeader(headers.get('x-paginated-by')),
     count: parseIntHeader(headers.get('x-pagination-count')),
     current: parseIntHeader(headers.get('x-pagination-current')),

@@ -66,12 +66,19 @@ export function createApiClient(options: ApiClientOptions): KyInstance {
   const apiBaseUrl = normalizeApiPrefix(options.config.api);
   const sessionId = options.sessionId ?? createTabSessionId();
   const fetchImpl = options.fetchImpl;
-  const retriedRequests = new WeakSet<Request>();
 
   return ky.create({
     prefix: apiBaseUrl,
     timeout: options.timeout ?? 15_000,
-    retry: 0,
+    // Keep `retry.limit = 1` with no automatic retries so `ky` v2 pre-clones
+    // request bodies (POST/PATCH/PUT) before `fetch()` and supports one controlled
+    // `ky.retry()` replay after HTTP 401 token refresh.
+    retry: {
+      limit: 1,
+      methods: [],
+      statusCodes: [],
+      retryOnTimeout: false,
+    },
     ...(fetchImpl ? { fetch: fetchImpl } : {}),
     ...options.kyOptions,
     hooks: {
@@ -87,7 +94,7 @@ export function createApiClient(options: ApiClientOptions): KyInstance {
         ...(options.kyOptions?.hooks?.beforeRequest ?? []),
       ],
       afterResponse: [
-        async ({ request, response }) => {
+        async ({ request, response, retryCount }) => {
           // 1. Silent null for missing per-user storage keys.
           if (response.status === 404 && isUserStorageGetRequest(request)) {
             return new Response('null', {
@@ -99,28 +106,41 @@ export function createApiClient(options: ApiClientOptions): KyInstance {
           // 2. Single-flight 401 token refresh and replay (never on /auth or /auth/refresh).
           if (
             response.status === 401 &&
-            !isAuthEndpoint(request.url) &&
-            !retriedRequests.has(request)
+            retryCount === 0 &&
+            !isAuthEndpoint(request.url)
           ) {
-            const tokens = await refreshTokensSingleFlight({
-              refreshToken: options.getRefreshToken(),
-              apiBaseUrl,
-              fetchImpl,
-              onTokensRefreshed: options.onTokensRefreshed,
-              onAuthExpired: options.onAuthExpired,
-            });
+            const currentToken = options.getAuthToken()?.trim();
+            const requestAuth = request.headers.get('Authorization');
+            let nextToken: string;
+
+            // Avoid a redundant refresh if a staggered 401 arrives after another
+            // request already completed refreshing the token.
+            if (currentToken && requestAuth !== `Bearer ${currentToken}`) {
+              nextToken = currentToken;
+            } else {
+              const tokens = await refreshTokensSingleFlight({
+                refreshToken: options.getRefreshToken(),
+                apiBaseUrl,
+                fetchImpl,
+                onTokensRefreshed: options.onTokensRefreshed,
+                onAuthExpired: options.onAuthExpired,
+              });
+              nextToken = tokens.auth_token;
+            }
 
             const replayHeaders = new Headers(request.headers);
-            replayHeaders.set('Authorization', `Bearer ${tokens.auth_token}`);
+            replayHeaders.set('Authorization', `Bearer ${nextToken}`);
             replayHeaders.set('X-Session-Id', sessionId);
 
-            const replayRequest = new Request(request.clone(), {
+            const replayRequest = new Request(request, {
               headers: replayHeaders,
             });
-            retriedRequests.add(replayRequest);
 
-            const runner = fetchImpl ?? globalThis.fetch.bind(globalThis);
-            return runner(replayRequest);
+            return ky.retry({
+              request: replayRequest,
+              delay: 0,
+              code: 'TOKEN_REFRESHED',
+            });
           }
 
           return response;

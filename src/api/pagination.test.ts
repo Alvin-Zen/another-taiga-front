@@ -30,6 +30,10 @@ describe('pagination header parser & guarded full fetcher', () => {
       next: 'https://taiga.example.com/api/v1/userstories?page=3',
       prev: 'https://taiga.example.com/api/v1/userstories?page=1',
     });
+
+    expect(
+      parsePaginationHeaders(new Headers({ 'x-paginated': 'True' })).paginated
+    ).toBe(true);
   });
 
   it('emits a 256-char truncated diagnostic warning when cross-origin pagination headers are missing', () => {

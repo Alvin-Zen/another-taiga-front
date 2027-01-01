@@ -177,6 +177,14 @@ export async function isOccHttpError(error: unknown): Promise<boolean> {
   if (status === 409 || status === 412) return true;
   if (status !== 400) return false;
 
+  if (error.data !== undefined) {
+    return hasOccVersionError(error.data);
+  }
+
+  if (error.response.bodyUsed) {
+    return false;
+  }
+
   try {
     const payload: unknown = await error.response.clone().json();
     return hasOccVersionError(payload);
@@ -237,10 +245,13 @@ export async function executeWithOccRebase<T extends OccSnapshot, TResult = T>(
       });
     }
 
-    const rebasedPatch: Partial<T> & { version?: number } = {
-      ...localPatch,
+    const rebasedPatchRecord: Record<string, unknown> = {
       version: latestServer.version,
     };
+    for (const key of diff.localChangedKeys) {
+      rebasedPatchRecord[key] = localPatch[key];
+    }
+    const rebasedPatch = rebasedPatchRecord as Partial<T> & { version?: number };
 
     try {
       const result = await sendPatch(rebasedPatch);

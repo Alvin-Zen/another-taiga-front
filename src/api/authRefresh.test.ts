@@ -127,6 +127,44 @@ describe('authRefresh single-flight mutex', () => {
     expect(onAuthExpired).toHaveBeenCalledTimes(1);
   });
 
+  it('deduplicates concurrent missing refresh token calls so onAuthExpired fires once', async () => {
+    const fetchImpl = vi.fn();
+    const onAuthExpired = vi.fn(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+
+    const settled = await Promise.allSettled([
+      refreshTokensSingleFlight({
+        refreshToken: null,
+        apiBaseUrl: 'https://taiga.example.com/api/v1',
+        fetchImpl,
+        onAuthExpired,
+      }),
+      refreshTokensSingleFlight({
+        refreshToken: '',
+        apiBaseUrl: 'https://taiga.example.com/api/v1',
+        fetchImpl,
+        onAuthExpired,
+      }),
+      refreshTokensSingleFlight({
+        refreshToken: undefined,
+        apiBaseUrl: 'https://taiga.example.com/api/v1',
+        fetchImpl,
+        onAuthExpired,
+      }),
+    ]);
+
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(onAuthExpired).toHaveBeenCalledTimes(1);
+    for (const result of settled) {
+      expect(result.status).toBe('rejected');
+      if (result.status === 'rejected') {
+        expect(result.reason).toBeInstanceOf(AuthRefreshExpiredError);
+      }
+    }
+    expect(isRefreshInFlight()).toBe(false);
+  });
+
   it('rejects and triggers onAuthExpired on malformed refresh response payload', async () => {
     const fetchImpl = vi.fn(
       async () =>

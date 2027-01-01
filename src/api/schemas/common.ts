@@ -21,6 +21,16 @@ export const TaigaEntityRefSchema = z
   })
   .passthrough();
 
+export const TaigaStatusExtraInfoSchema = z
+  .object({
+    id: TaigaIdSchema.optional(),
+    name: z.string().optional(),
+    slug: z.string().optional(),
+    color: z.string().nullable().optional(),
+    is_closed: z.boolean().optional(),
+  })
+  .passthrough();
+
 export const TaigaUserExtraInfoSchema = z
   .object({
     username: z.string(),
@@ -35,4 +45,5 @@ export const TaigaUserExtraInfoSchema = z
 export type TaigaId = z.infer<typeof TaigaIdSchema>;
 export type TaigaTag = z.infer<typeof TaigaTagSchema>;
 export type TaigaEntityRef = z.infer<typeof TaigaEntityRefSchema>;
+export type TaigaStatusExtraInfo = z.infer<typeof TaigaStatusExtraInfoSchema>;
 export type TaigaUserExtraInfo = z.infer<typeof TaigaUserExtraInfoSchema>;

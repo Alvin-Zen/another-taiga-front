@@ -1,11 +1,13 @@
 export {
   TaigaEntityRefSchema,
   TaigaIdSchema,
+  TaigaStatusExtraInfoSchema,
   TaigaTagSchema,
   TaigaTagsSchema,
   TaigaUserExtraInfoSchema,
   type TaigaEntityRef,
   type TaigaId,
+  type TaigaStatusExtraInfo,
   type TaigaTag,
   type TaigaUserExtraInfo,
 } from './common';

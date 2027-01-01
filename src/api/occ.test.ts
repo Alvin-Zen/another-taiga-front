@@ -1,5 +1,7 @@
+// @vitest-environment node
 import { HTTPError, type NormalizedOptions } from 'ky';
 import { describe, expect, it, vi } from 'vitest';
+import { createApiClient } from './client';
 import {
   OccConflictError,
   computeThreeWayFieldDiff,
@@ -190,5 +192,141 @@ describe('HTTP 400 body.version 3-way OCC interceptor', () => {
 
     expect(sendPatch).toHaveBeenCalledTimes(2);
     expect(fetchLatest).toHaveBeenCalledTimes(2);
+  });
+
+  it('intercepts HTTP 400 body.version thrown by real ky/createApiClient when response body is already consumed', async () => {
+    const baseSnapshot = { version: 5, subject: 'Original', status: 1, description: 'Base desc' };
+    const latestServer = { version: 6, subject: 'Server title', status: 2, description: 'Base desc' };
+    const seenBodies: Array<Record<string, unknown>> = [];
+
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = input instanceof Request ? input : new Request(input, init);
+      const url = new URL(request.url);
+
+      if (request.method === 'GET' && url.pathname.endsWith('/userstories/42')) {
+        return new Response(JSON.stringify(latestServer), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+
+      const body = JSON.parse(await request.text()) as Record<string, unknown>;
+      seenBodies.push(body);
+
+      if (body.version === 5) {
+        return new Response(
+          JSON.stringify({ version: ["Version doesn't match the current one"] }),
+          { status: 400, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+
+      return new Response(
+        JSON.stringify({ ...latestServer, ...body, version: 7 }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    });
+
+    const client = createApiClient({
+      config: { api: 'https://taiga.example.com/api/v1/' },
+      getAuthToken: () => 'jwt-abc',
+      getRefreshToken: () => 'refresh-abc',
+      fetchImpl,
+    });
+
+    const result = await executeWithOccRebase({
+      resource: 'userstory#42',
+      baseSnapshot,
+      localPatch: { version: 5, subject: 'Original', description: 'Edited locally' },
+      sendPatch: (patch) =>
+        client.patch('userstories/42', { json: patch }).json<typeof baseSnapshot>(),
+      fetchLatest: () => client.get('userstories/42').json<typeof baseSnapshot>(),
+    });
+
+    expect(result.version).toBe(7);
+    expect(result.subject).toBe('Server title');
+    expect(result.description).toBe('Edited locally');
+    // Unchanged `subject` from localPatch must not overwrite server's concurrent change.
+    expect(seenBodies).toEqual([
+      { version: 5, subject: 'Original', description: 'Edited locally' },
+      { version: 6, description: 'Edited locally' },
+    ]);
+  });
+
+  it('rethrows non-OCC HTTP 400 thrown by real ky/createApiClient without fetching latest', async () => {
+    const fetchImpl = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ subject: ['This field may not be blank.'] }), {
+          status: 400,
+          headers: { 'Content-Type': 'application/json' },
+        })
+    );
+
+    const client = createApiClient({
+      config: { api: 'https://taiga.example.com/api/v1/' },
+      getAuthToken: () => 'jwt-abc',
+      getRefreshToken: () => 'refresh-abc',
+      fetchImpl,
+    });
+    const fetchLatest = vi.fn();
+
+    await expect(
+      executeWithOccRebase({
+        resource: 'userstory#42',
+        baseSnapshot: { version: 1, subject: 'Ok' },
+        localPatch: { version: 1, subject: '' },
+        sendPatch: (patch) =>
+          client.patch('userstories/42', { json: patch }).json<{ version: number; subject: string }>(),
+        fetchLatest,
+      })
+    ).rejects.toBeInstanceOf(HTTPError);
+
+    expect(fetchLatest).not.toHaveBeenCalled();
+  });
+
+  it('omits unchanged localPatch fields during auto-rebase so concurrent server edits are never overwritten', async () => {
+    const baseSnapshot = { version: 10, subject: 'Base Title', status: 1, description: 'Base desc' };
+    const localPatch = {
+      version: 10,
+      subject: 'Base Title', // unchanged locally, sent along with form
+      status: 1, // unchanged locally
+      description: 'Updated desc', // changed locally
+    };
+    const latestServer = {
+      version: 11,
+      subject: 'Server Renamed',
+      status: 2,
+      description: 'Base desc',
+    };
+
+    const sendPatch = vi
+      .fn()
+      .mockRejectedValueOnce(makeHttpError(400, { version: ['conflict'] }))
+      .mockResolvedValueOnce({
+        version: 12,
+        subject: 'Server Renamed',
+        status: 2,
+        description: 'Updated desc',
+      });
+    const fetchLatest = vi.fn(async () => latestServer);
+    const onAutoRebase = vi.fn();
+
+    await executeWithOccRebase({
+      resource: 'userstory#42',
+      baseSnapshot,
+      localPatch,
+      sendPatch,
+      fetchLatest,
+      onAutoRebase,
+    });
+
+    expect(sendPatch).toHaveBeenNthCalledWith(2, {
+      version: 11,
+      description: 'Updated desc',
+    });
+    expect(onAutoRebase).toHaveBeenCalledWith(
+      expect.objectContaining({
+        rebasedPatch: { version: 11, description: 'Updated desc' },
+      })
+    );
   });
 });

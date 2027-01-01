@@ -85,12 +85,30 @@ describe('API Zod DTO schemas', () => {
       ref: 5,
       subject: 'Transport layer',
       version: 3,
+      status: 20,
+      status_extra_info: { name: 'New', color: '#70728f', is_closed: false },
       points: { '10': 101, '11': null },
       total_points: 2,
       tags: [['api', '#00aaff']],
     });
     expect(story.points['10']).toBe(101);
     expect(story.total_points).toBe(2);
+    expect(story.status_extra_info).toEqual({
+      name: 'New',
+      color: '#70728f',
+      is_closed: false,
+    });
+
+    const storyWithNullTags = UserStorySchema.parse({
+      id: 43,
+      ref: 6,
+      subject: 'Null tags story',
+      version: 1,
+      points: {},
+      total_points: null,
+      tags: null,
+    });
+    expect(storyWithNullTags.tags).toBeNull();
 
     const task = TaskSchema.parse({
       id: 99,
@@ -98,8 +116,12 @@ describe('API Zod DTO schemas', () => {
       subject: 'Add unit tests',
       version: 1,
       user_story: 42,
+      status: 20,
+      status_extra_info: { name: 'New', color: '#70728f', is_closed: false },
+      tags: null,
     });
     expect(task.user_story).toBe(42);
+    expect(task.status_extra_info?.name).toBe('New');
 
     const milestone = MilestoneSchema.parse({
       id: 7,
@@ -117,8 +139,12 @@ describe('API Zod DTO schemas', () => {
       subject: 'Foundation',
       version: 2,
       color: '#123456',
+      status: 20,
+      status_extra_info: { name: 'New', color: '#70728f', is_closed: false },
+      tags: null,
     });
     expect(epic.ref).toBe(1);
+    expect(epic.status_extra_info?.is_closed).toBe(false);
 
     const filters = FiltersDataSchema.parse({
       statuses: [{ id: 20, name: 'New', count: 5 }],

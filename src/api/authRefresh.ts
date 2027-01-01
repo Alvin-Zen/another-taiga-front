@@ -47,9 +47,14 @@ export async function refreshTokensSingleFlight(
   const fetchImpl = options.fetchImpl ?? globalThis.fetch.bind(globalThis);
 
   if (!refreshToken || !refreshToken.trim()) {
-    const missingError = new AuthRefreshExpiredError('Missing refresh token.');
-    await onAuthExpired?.(missingError);
-    throw missingError;
+    refreshInFlight = (async () => {
+      const missingError = new AuthRefreshExpiredError('Missing refresh token.');
+      await onAuthExpired?.(missingError);
+      throw missingError;
+    })().finally(() => {
+      refreshInFlight = null;
+    });
+    return refreshInFlight;
   }
 
   const url = `${normalizeBaseUrl(apiBaseUrl)}/auth/refresh`;
