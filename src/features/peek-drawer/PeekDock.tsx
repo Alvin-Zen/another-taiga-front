@@ -33,6 +33,8 @@ import './peek-dock.css';
 export interface PeekDockProps {
   projectSlug: string;
   peekRef: number;
+  /** Entity kind being previewed in the dock (defaults to `'us'`). */
+  peekKind?: 'us' | 'epic';
   legacyUrl: string | null;
   locale: SupportedLocale;
   /** Visible story refs in current view order for `J`/`K` traversal (0ms instant swap). */
@@ -103,12 +105,14 @@ function resolveDocumentDir(explicitDir?: 'ltr' | 'rtl'): 'ltr' | 'rtl' {
   return 'ltr';
 }
 
-function findStoryTriggerElement(
-  storyRef: number,
+function findTriggerElement(
+  ref: number,
+  kind: 'us' | 'epic',
   excludeContainer?: HTMLElement | null
 ): HTMLElement | null {
   if (typeof document === 'undefined') return null;
-  const candidates = document.querySelectorAll<HTMLElement>(`[data-story-ref="${storyRef}"]`);
+  const attr = kind === 'epic' ? 'data-epic-ref' : 'data-story-ref';
+  const candidates = document.querySelectorAll<HTMLElement>(`[${attr}="${ref}"]`);
   for (const candidate of candidates) {
     if (excludeContainer && excludeContainer.contains(candidate)) {
       continue;
@@ -154,6 +158,7 @@ function isInsideExternalDialog(target: EventTarget | null, ownDock: HTMLElement
 export function PeekDock({
   projectSlug,
   peekRef,
+  peekKind = 'us',
   legacyUrl,
   locale,
   visibleStoryRefs = [],
@@ -187,24 +192,24 @@ export function PeekDock({
     if (active instanceof HTMLElement && active !== document.body) {
       triggerRef.current = active;
     } else {
-      triggerRef.current = findStoryTriggerElement(peekRef, dockRef.current);
+      triggerRef.current = findTriggerElement(peekRef, peekKind, dockRef.current);
     }
     // Intentionally capture once when dock mounts
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Keep latest trigger updated if the user navigated to a different story card with J/K
+  // Keep latest trigger updated if the user navigated to a different item with J/K
   useEffect(() => {
-    const matchingCard = findStoryTriggerElement(peekRef, dockRef.current);
+    const matchingCard = findTriggerElement(peekRef, peekKind, dockRef.current);
     if (matchingCard) {
       triggerRef.current = matchingCard;
     }
-  }, [peekRef]);
+  }, [peekKind, peekRef]);
 
   const restoreFocusAndClose = useCallback(() => {
     const targetToRestore =
       (triggerRef.current && triggerRef.current.isConnected ? triggerRef.current : null) ??
-      findStoryTriggerElement(peekRef, dockRef.current);
+      findTriggerElement(peekRef, peekKind, dockRef.current);
     onClose();
     if (targetToRestore) {
       queueMicrotask(() => {
@@ -213,7 +218,7 @@ export function PeekDock({
         }
       });
     }
-  }, [onClose, peekRef]);
+  }, [onClose, peekKind, peekRef]);
 
   const currentIndex = visibleStoryRefs.indexOf(peekRef);
   const prevRef = getAdjacentPeekRef(visibleStoryRefs, peekRef, 'prev');
@@ -377,11 +382,25 @@ export function PeekDock({
     : ({ '--peek-dock-w': `${clampedWidth}px` } as CSSProperties);
 
   const isZh = locale === 'zh';
+  const isEpic = peekKind === 'epic';
   const promoteLabel = isZh ? '展开为完整页面' : 'Promote to Full Page';
-  const prevLabel = isZh ? '上一张卡片 (K)' : 'Previous story (K)';
-  const nextLabel = isZh ? '下一张卡片 (J)' : 'Next story (J)';
+  const prevLabel = isEpic
+    ? isZh
+      ? '上一条史诗 (K)'
+      : 'Previous epic (K)'
+    : isZh
+      ? '上一张卡片 (K)'
+      : 'Previous story (K)';
+  const nextLabel = isEpic
+    ? isZh
+      ? '下一条史诗 (J)'
+      : 'Next epic (J)'
+    : isZh
+      ? '下一张卡片 (J)'
+      : 'Next story (J)';
   const resizeLabel = isZh ? '调整侧边预览宽度' : 'Resize Peek Dock width';
   const fullPagePath = `/project/${projectSlug}/us/${peekRef}`;
+  const refPrefix = isEpic ? (isZh ? '史诗 #' : 'Epic #') : '#';
 
   const dockContent = (
     <aside
@@ -390,10 +409,11 @@ export function PeekDock({
       data-overlay={isNarrow ? 'true' : 'false'}
       data-resizing={isResizing ? 'true' : 'false'}
       data-peek-ref={peekRef}
+      data-peek-kind={peekKind}
       style={dockStyle}
       role={isNarrow ? 'dialog' : 'complementary'}
       aria-modal={isNarrow ? true : undefined}
-      aria-label={`${t(locale, 'stubPeekTitle')} #${peekRef}`}
+      aria-label={`${t(locale, 'stubPeekTitle')} ${refPrefix}${peekRef}`}
     >
       {!isNarrow && (
         <div
@@ -414,7 +434,7 @@ export function PeekDock({
         <header className="peek-dock-header">
           <div className="peek-dock-header-leading">
             <span className="peek-dock-ref tabular-nums">
-              {projectSlug} · #{peekRef}
+              {projectSlug} · {refPrefix}{peekRef}
             </span>
 
             {visibleStoryRefs.length > 0 && (
@@ -449,32 +469,33 @@ export function PeekDock({
           </div>
 
           <div className="peek-dock-header-actions">
-            {onPromoteToFullPage ? (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => onPromoteToFullPage(peekRef)}
-                leadingIcon={<Icon icon={Maximize2} size={13} textWeight={500} />}
-                aria-label={promoteLabel}
-                title={promoteLabel}
-              >
-                <span>{promoteLabel}</span>
-              </Button>
-            ) : (
-              <a
-                href={fullPagePath}
-                className="ui-btn"
-                data-variant="ghost"
-                data-size="sm"
-                data-leading-icon="true"
-                aria-label={promoteLabel}
-                title={promoteLabel}
-              >
-                <Icon icon={Maximize2} size={13} textWeight={500} />
-                <span>{promoteLabel}</span>
-              </a>
-            )}
+            {!isEpic &&
+              (onPromoteToFullPage ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => onPromoteToFullPage(peekRef)}
+                  leadingIcon={<Icon icon={Maximize2} size={13} textWeight={500} />}
+                  aria-label={promoteLabel}
+                  title={promoteLabel}
+                >
+                  <span>{promoteLabel}</span>
+                </Button>
+              ) : (
+                <a
+                  href={fullPagePath}
+                  className="ui-btn"
+                  data-variant="ghost"
+                  data-size="sm"
+                  data-leading-icon="true"
+                  aria-label={promoteLabel}
+                  title={promoteLabel}
+                >
+                  <Icon icon={Maximize2} size={13} textWeight={500} />
+                  <span>{promoteLabel}</span>
+                </a>
+              ))}
 
             <Button
               type="button"
@@ -493,11 +514,11 @@ export function PeekDock({
           {children ?? (
             <div className="peek-dock-placeholder">
               <h2 className="peek-dock-placeholder-title tabular-nums">
-                {t(locale, 'stubStoryTitle')} #{peekRef}
+                {isEpic ? (isZh ? '史诗' : 'Epic') : t(locale, 'stubStoryTitle')} #{peekRef}
               </h2>
               <div className="peek-dock-placeholder-meta tabular-nums">
                 <span>
-                  <code>?peek=us-{peekRef}</code>
+                  <code>?peek={peekKind}-{peekRef}</code>
                 </span>
                 <span>·</span>
                 <span>{isNarrow ? 'Overlay Drawer' : `${clampedWidth}px Push-Aside`}</span>

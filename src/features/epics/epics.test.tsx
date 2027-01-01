@@ -491,6 +491,27 @@ describe('EpicsWorkspace', () => {
     expect(onPeekChange).not.toHaveBeenCalled();
   });
 
+  it('opens peek directly when clicking epic title even when row is collapsed', () => {
+    const onPeekChange = vi.fn();
+    render(
+      <I18nProvider initialLanguage="en">
+        <EpicsWorkspace
+          project={PROJECT}
+          initialEpics={INITIAL_EPICS}
+          adapter={{ onPeekChange }}
+        />
+      </I18nProvider>
+    );
+
+    const titleBtn = screen.getByRole('button', {
+      name: `Open peek panel for #7 ${INITIAL_EPICS[0].subject}`,
+    });
+    fireEvent.click(titleBtn);
+    expect(onPeekChange).toHaveBeenCalledTimes(1);
+    expect(onPeekChange).toHaveBeenLastCalledWith('epic-7');
+    expect(screen.queryByTestId('epic-related-panel-1')).not.toBeInTheDocument();
+  });
+
   it('keeps setExpandedIds pure under StrictMode and avoids contradictory onPeekChange on title click', () => {
     const onPeekChange = vi.fn();
     render(

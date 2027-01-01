@@ -144,13 +144,7 @@ export function EpicRow({
             className="epics-subject-btn"
             aria-label={t('epics.row.openPeek', { epic: epicLabel })}
             title={epic.subject}
-            onClick={() => {
-              if (!isExpanded) {
-                onToggleExpand();
-              } else {
-                onOpenPeek();
-              }
-            }}
+            onClick={onOpenPeek}
           >
             <span className="epics-subject-text" data-testid={`epic-title-${epic.ref}`}>
               {epic.subject}
