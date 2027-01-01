@@ -3,14 +3,14 @@
 > 面向存量 **Taiga 6**（`taiga-back` `/api/v1/` + `taiga-events`）的**零后端侵入、容器镜像级 Drop-in** 现代前端替代方案。  
 > A clean-room, MIT-licensed, drop-in modern frontend replacement for **Taiga 6** with zero backend modifications required.
 
-> **当前阶段：Phase 0 — 治理基线与架构决策（Governance & Architecture Bootstrap）**  
-> 本仓库目前已完成开源治理规范、真实实例 `better-ui` 审计、上游缺陷分析与 `ADR-0001` 技术选型；**尚未包含 `package.json`、`src/` 或任何业务代码**。
+> **当前版本：`v0.1.0`**  
+> 已完成 Wave 0–6 全部核心能力与验收基线：rootless `nginx:alpine`（`< 25 MB`）双模式 `/conf.json` 启动、`/api/v1/` 传输层（分页头、单飞 `401` 刷新、HTTP `400 version` 三路 OCC）、`taiga-events` WebSocket 状态机、OKLCH 三层双密度原语、`100dvh` 壳层与推开式 Peek Dock、2D Sticky 看板、双栏冲刺排期台、CodeMirror 6 无损编辑器、Epics 聚合与中英/RTL 国际化、Playwright 容器全链路 E2E 与 CI 门禁。
+>
+> *集成说明：* `v0.1.0` 中 `src/app/router.tsx` 已完整接入登录、壳层、内联 URL 筛选栏、推开式 Peek Dock 与 Legacy 逃生门；`KanbanBoard`、`BacklogWorkspace`、`EpicsWorkspace` 与 `StoryDetailPanel` 已以独立模块完成单元测试与 Playwright Harness E2E 验证，路由内嵌占位符切换将在后续路由集成 PR 中完成。
 
 ---
 
 ## 1. 项目定位与三方消歧 (Positioning & Disambiguation)
-
-为了避免与同名或衍生项目混淆，请先确认你的目标栈：
 
 | 项目 | 是什么 | 与本项目的关系 |
 | :--- | :--- | :--- |
@@ -18,73 +18,142 @@
 | **Tenzu (`taiga-next`)** | Kaleidos 新一代重写产品，采用独立的新架构与 API | **❌ 非目标** |
 | **Taiga UI (`taiga-family/taiga-ui`)** | 原 Tinkoff 开源的 Angular UI 组件库 | **❌ 非目标**（仅名称重合） |
 
-**核心价值主张**：不改动一行 `taiga-back` 代码、不迁库、不破坏既有 `taiga-docker` 拓扑，仅替换前端容器镜像即可获得现代化的线性/键盘优先交互体验、高密度虚拟化 2D 看板、URL 同步 Peek Drawer 与原生 OKLCH 双主题设计系统。
+---
+
+## 2. `taiga-docker` 一行替换指南 (Drop-in Quickstart)
+
+镜像基于 rootless `nginx:1.27-alpine-slim`（UID `101`，监听 `8080`，压缩体积 **`< 25 MB`**），支持**零重建**双模式运行时配置。
+
+### 模式 A：保留既有 `conf.json` 只读挂载（最高优先级）
+
+在 `taiga-docker` 的 `docker-compose.yml` 中仅替换前端服务 `image` 行（并确保端口映射指向容器 `8080`）：
+
+```yaml
+services:
+  taiga-front:
+    # 原镜像: taigaio/taiga-front:latest
+    image: ghcr.io/alvin-zen/another-taiga-front:0.1.0
+    read_only: true
+    tmpfs:
+      - /tmp:rw,mode=1777
+      - /var/cache/nginx:rw,uid=101,gid=101
+    volumes:
+      - ./conf.json:/usr/share/nginx/html/conf.json:ro
+    ports:
+      - "8080:8080"
+```
+
+当检测到 `/usr/share/nginx/html/conf.json` 已存在时，启动脚本 `30-taiga-conf-envsubst.sh` 会自动跳过渲染，确保挂载文件始终生效。
+
+### 模式 B：`TAIGA_*` 环境变量动态渲染（`envsubst`）
+
+若未挂载 `conf.json`，容器启动时自动根据白名单变量渲染配置：
+
+```yaml
+services:
+  taiga-front:
+    image: ghcr.io/alvin-zen/another-taiga-front:0.1.0
+    environment:
+      TAIGA_API_URL: "/api/v1/"
+      TAIGA_EVENTS_URL: "wss://taiga.example.com/events"
+      TAIGA_EVENTS_MAX_MISSED_HEARTBEATS: "5"
+      TAIGA_EVENTS_HEARTBEAT_INTERVAL_TIME: "60000"
+      TAIGA_EVENTS_RECONNECT_TRY_INTERVAL: "10000"
+      TAIGA_DEFAULT_LANGUAGE: "zh-hans" # 支持 en / zh-hans / ar / fa / he 等
+      TAIGA_PUBLIC_REGISTER_ENABLED: "false"
+      TAIGA_LOGIN_FORM_TYPE: "normal"   # normal | ldap
+      TAIGA_MAX_UPLOAD_FILE_SIZE: "10485760"
+    ports:
+      - "8080:8080"
+```
+
+> **安全边界：** Nginx 配置强制 `location = /conf.json { try_files /conf.json =404; add_header Cache-Control "no-store, no-cache, must-revalidate" always; }`。配置缺失时返回 HTTP **`404`** 并由启动器展示零依赖诊断屏，绝不回退为 `200 text/html`。
 
 ---
 
-## 2. 零后端侵入 Drop-in 容器契约 (Container Contract)
+## 3. 同源反向代理建议 (Same-Origin Reverse Proxy)
 
-本项目严格兼容现有 `taiga-docker` 与反向代理部署契约：
+强烈建议将前端 SPA、`taiga-back` 与 `taiga-events` 托管在同一源（Same-Origin）下，以避免 CORS 预检损耗和分页响应头被浏览器屏蔽：
 
-| 契约维度 | 行为要求 |
-| :--- | :--- |
-| **静态 SPA + 无重建配置** | 纯静态构建产物托管于 rootless `nginx:alpine`；前端运行时**无构建期环境变量写死**。 |
-| **`/conf.json` 直接挂载** | 支持直接只读挂载 `./conf.json:/usr/share/nginx/html/conf.json:ro`，启动时 `fetch('/conf.json', { cache: 'no-store' })` 并经运行时 Schema 校验后再初始化应用。 |
-| **`TAIGA_*` `envsubst` 兼容** | 当未挂载静态 `conf.json` 时，容器启动入口脚本通过 `envsubst` 从 `TAIGA_*` 环境变量动态渲染配置，无需重新构建镜像；Nginx 强制 `location = /conf.json` 返回 `=404` 而非 SPA `index.html` 回退。 |
-| **后端 API 与实时事件** | 复用既有反向代理路径：`/api/v1/` 指向 `taiga-back`，`/events` 指向 `taiga-events`（WebSocket）。 |
+```nginx
+server {
+    listen 443 ssl http2;
+    server_name taiga.example.com;
 
-详细部署架构与取舍论证见 [`docs/adr/0001-tech-stack-and-architecture.md`](docs/adr/0001-tech-stack-and-architecture.md)。
+    # taiga-back REST API
+    location /api/ {
+        proxy_pass http://taiga-back:8000/api/;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
 
----
+    # taiga-events WebSocket 实时事件通道
+    location /events {
+        proxy_pass http://taiga-events:8888/events;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_read_timeout 3600s;
+    }
 
-## 3. 路线图边界：MVP 垂直切片 vs 显式非目标 (Scope & Non-Goals)
+    # another-taiga-front 静态 SPA
+    location / {
+        proxy_pass http://taiga-front:8080;
+        proxy_set_header Host $host;
+    }
+}
+```
 
-### Phase 0 & Phase 1：Must-Have 垂直切片
+若使用**跨域部署**（`conf.json.api` 与前端不同源），必须在网关/后端显式暴露 Taiga 分页头：
 
-- **Phase 0（架构契约与设计基座）**
-  - Clean-room 治理规范、PR 门禁与 `ADR-0001` 架构决策
-  - `/conf.json` 零重建加载契约、`taiga-back` `/api/v1/` 传输层（分页头、JWT 单飞刷新、`HTTP 400 version` OCC 冲突处理）
-  - OKLCH 语义令牌与 `better-ui` 原生合规基础组件
-- **Phase 1（核心 MVP 垂直切片）**
-  - **2D Kanban 看板（`Swimlane × Status`）**：高密度虚拟化渲染、乐观拖拽与批量排序防抖合并
-  - **Backlog & Sprints**：待办列表、冲刺规划与批量重排
-  - **Epics 基础视图** 与 **URL 同步 Peek Drawer**（如 `?peek=us-42`，保留看板滚动位置与筛选状态）
-  - **可分享的 URL 筛选参数** 与核心键盘流
-
-### 显式非目标（Explicit Non-Goals / Deferred）
-
-为防止陷入全功能复刻泥潭，以下模块在 Phase 1 **明确不做**，并通过 **`"Open in Legacy Taiga"` 深链逃生门** 无缝回跳至原版 Taiga 6 界面：
-
-- Admin 权限矩阵、角色管理、Webhook 管理、项目导入/导出器（Importers）
-- Wiki 模块
-- Issues 模块
-- Jitsi 视频会议房间（Videoconference）
-
-> 完整缺陷拆解、3 个月 Pre-Mortem 风险剖析与分阶段范围矩阵见 [`docs/architecture/taiga-front-defect-analysis-and-roadmap.md`](docs/architecture/taiga-front-defect-analysis-and-roadmap.md)。
-
----
-
-## 4. 洁净室重写与开源协议 (Clean-Room & License)
-
-- 本项目遵循严格的 **Clean-Room（洁净室）规格驱动重写策略**：仅依赖公开的 `/conf.json`、`/api/v1/*`、`taiga-events` 协议与黑盒 UI 行为观测，**零复制/零翻译**上游 `kaleidos-ventures/taiga-front`（`MPL-2.0`；v5 曾为 `AGPL-3.0`）的源码、模板、SCSS、SVG/字体资产或 `locale-*.json` 字符串。
-- 本项目以 **[MIT License](LICENSE)** 开源发布。
-
-贡献前请务必阅读 [`docs/governance/clean-room-policy.md`](docs/governance/clean-room-policy.md) 与 [`CONTRIBUTING.md`](CONTRIBUTING.md)。
+```http
+Access-Control-Expose-Headers: x-paginated, x-paginated-by, x-pagination-count, x-pagination-current, x-pagination-next, x-pagination-prev
+```
 
 ---
 
-## 5. 文档导航 (Documentation Index)
+## 4. 本地开发与验证门禁 (Development & Verification)
+
+```bash
+npm ci
+npm run dev                  # 本地 Vite 开发服务器（自动提供示例 /conf.json）
+npm run lint                 # ESLint 静态检查
+npm run typecheck            # TypeScript 严格类型检查
+npm test                     # Vitest 单元测试
+npm run build                # 生产静态构建（确保 dist/ 不含 conf.json）
+node scripts/verify-clean-room-and-craft.mjs  # 许可证合规 + DESIGN.md 工艺门禁
+docker build -t another-taiga-front:local .
+./scripts/verify-container.sh another-taiga-front:local  # 双模式启动 / 404 / rootless 校验
+npm run test:e2e             # Playwright Chromium 全链路 E2E（含真实容器）
+```
+
+---
+
+## 5. 核心范围与 Legacy 逃生门
+
+- **Phase 1 工作台范围：** 2D Kanban（双向 Sticky + `36px` 折叠微缩热力条）、Backlog 双栏冲刺排期台（分角色容量水位条）、Epics 聚合进度视图、推开式可调宽 Peek Dock（`420px ~ 55%`）、CodeMirror 6 字节无损 Markdown 编辑器与 HTTP `400` OCC 三路 Diff 裁决、`Cmd/Ctrl+K` 命令面板与单键肌肉记忆流（`[` / `J`/`K` / `Space` / `S`/`A`/`P`/`M`/`E`）。
+- **显式非目标：** Admin 权限矩阵、Wiki、Issues、Jitsi 视频会议。上述路由统一提供 **`Open in Legacy Taiga`** 深链逃生门，保留当前路径无损跳转原版 Taiga 6。
+
+---
+
+## 6. 洁净室重写与开源协议 (Clean-Room & License)
+
+- 遵循严格 **Clean-Room** 规格驱动重写政策：仅依赖公开的 `/conf.json`、`/api/v1/*`、`taiga-events` 协议与黑盒 UI 观测，**零复制/零翻译**上游 `kaleidos-ventures/taiga-front`（`MPL-2.0`）的源码、模板、SCSS、SVG/字体或 `locale-*.json` 字符串。
+- 以 **[MIT License](LICENSE)** 独立开源发布。
+
+---
+
+## 7. 架构、设计宪章与治理文档索引
 
 | 分类 | 文档 | 说明 |
 | :--- | :--- | :--- |
-| **总索引** | [`docs/README.md`](docs/README.md) | 全部治理、审计、架构与 ADR 文档的结构化入口 |
+| **文档总索引** | [`docs/README.md`](docs/README.md) | 全部治理、审计、架构、ADR 与设计宪章的结构化入口 |
+| **设计宪章** | [`docs/design/DESIGN.md`](docs/design/DESIGN.md) | `100dvh` 空间栅格、三层双密度 OKLCH 令牌、精确动效参数、4 项超越布局与 `better-interface` 七维门禁 |
+| **架构决策** | [`docs/adr/0001-tech-stack-and-architecture.md`](docs/adr/0001-tech-stack-and-architecture.md) | 部署、传输、实时同步、交互引擎与 UI 原语 5 大分层决策与失效边界 |
 | **治理与合规** | [`docs/governance/clean-room-policy.md`](docs/governance/clean-room-policy.md) | Clean-room 协议边界、禁止资产清单与污染处置流程 |
 | **真实实例审计** | [`docs/audits/project-will-will-win-ui-audit.md`](docs/audits/project-will-will-win-ui-audit.md) | 自托管 Taiga 6 实例的 `better-ui` 实测 DOM/CSSOM 审计报告 |
-| **缺陷与路线图** | [`docs/architecture/taiga-front-defect-analysis-and-roadmap.md`](docs/architecture/taiga-front-defect-analysis-and-roadmap.md) | 上游前后端宏/微观缺陷拆解、Pre-Mortem 与分阶段范围矩阵 |
-| **架构决策** | [`docs/adr/0001-tech-stack-and-architecture.md`](docs/adr/0001-tech-stack-and-architecture.md) | 5 大核心分层技术选型、Steelman 对抗测试与失效边界 |
-
----
-
-## 6. 参与贡献 (Contributing)
-
-欢迎提交文档修订、协议契约补充与后续阶段实现。请先阅读 [`CONTRIBUTING.md`](CONTRIBUTING.md)，并在提交 PR 时完整填写 [`.github/PULL_REQUEST_TEMPLATE.md`](.github/PULL_REQUEST_TEMPLATE.md)。
+| **缺陷与路线图** | [`docs/architecture/taiga-front-defect-analysis-and-roadmap.md`](docs/architecture/taiga-front-defect-analysis-and-roadmap.md) | 上游缺陷拆解、Pre-Mortem 与分阶段范围矩阵 |
+| **贡献规范** | [`CONTRIBUTING.md`](CONTRIBUTING.md) | Clean-room、ADR-first 与 `better-ui` 精确值工艺门禁 |
