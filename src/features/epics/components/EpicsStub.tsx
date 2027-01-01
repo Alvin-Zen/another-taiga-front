@@ -4,7 +4,7 @@ import { t, type SupportedLocale } from '../../../i18n';
 
 export interface EpicsStubProps {
   projectSlug: string;
-  legacyUrl: string;
+  legacyUrl: string | null;
   locale: SupportedLocale;
 }
 
@@ -22,18 +22,20 @@ export function EpicsStub({ projectSlug, legacyUrl, locale }: EpicsStubProps) {
         <p className="shell-stub-body">
           Epics hierarchy and cross-project progress rollups mount here in Wave 4.
         </p>
-        <div className="shell-stub-actions">
-          <a
-            href={legacyUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="ui-btn"
-            data-variant="secondary"
-          >
-            <span>{t(locale, 'openLegacyTaiga')}</span>
-            <Icon icon={ExternalLink} size={14} textWeight={500} directional />
-          </a>
-        </div>
+        {legacyUrl && (
+          <div className="shell-stub-actions">
+            <a
+              href={legacyUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="ui-btn"
+              data-variant="secondary"
+            >
+              <span>{t(locale, 'openLegacyTaiga')}</span>
+              <Icon icon={ExternalLink} size={14} textWeight={500} directional />
+            </a>
+          </div>
+        )}
       </div>
     </section>
   );

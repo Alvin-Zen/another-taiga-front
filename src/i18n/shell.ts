@@ -21,6 +21,7 @@ const MESSAGES = {
     themeLight: 'Switch to dark theme',
     themeDark: 'Switch to light theme',
     openLegacyTaiga: 'Open in Legacy Taiga',
+    legacyUnconfiguredHint: 'Legacy Taiga URL is not configured',
     filterPlaceholder: 'Filter stories…',
     clearFilters: 'Clear',
     signOut: 'Sign out',
@@ -41,6 +42,9 @@ const MESSAGES = {
     legacyCardTitle: 'Available in Legacy Taiga',
     legacyCardDescription:
       'This module is outside the Phase 1 fast workbench scope. Open this exact path in Legacy Taiga to continue without losing context.',
+    legacyCardUnconfiguredTitle: 'Module unavailable on this instance',
+    legacyCardUnconfiguredDescription:
+      'This module is outside the Phase 1 fast workbench scope, and no legacy Taiga instance (legacyUrl) is configured for this deployment.',
     backToKanban: 'Back to Kanban',
     stubKanbanTitle: 'Kanban Workbench',
     stubBacklogTitle: 'Backlog Planner',
@@ -77,6 +81,7 @@ const MESSAGES = {
     themeLight: '切换到深色主题',
     themeDark: '切换到浅色主题',
     openLegacyTaiga: '在旧版 Taiga 中打开',
+    legacyUnconfiguredHint: '未配置旧版 Taiga 实例地址',
     filterPlaceholder: '筛选用户故事…',
     clearFilters: '清空',
     signOut: '退出登录',
@@ -97,6 +102,9 @@ const MESSAGES = {
     legacyCardTitle: '请在旧版 Taiga 中使用此模块',
     legacyCardDescription:
       '该模块不在 Phase 1 极速工作台范围内。可直接跳转到旧版 Taiga 的对应路径继续操作。',
+    legacyCardUnconfiguredTitle: '当前站点暂不支持此模块',
+    legacyCardUnconfiguredDescription:
+      '该模块不在 Phase 1 极速工作台范围内，且当前站点未配置旧版 Taiga 实例地址（legacyUrl），无法跳转。',
     backToKanban: '返回看板',
     stubKanbanTitle: '看板工作台',
     stubBacklogTitle: '待办池规划台',

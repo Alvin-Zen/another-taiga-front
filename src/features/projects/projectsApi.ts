@@ -1,7 +1,7 @@
 import ky, { type KyInstance } from 'ky';
 import { z } from 'zod';
 import { fetchAllGuarded, fetchPaginated } from '../../api';
-import { deriveLegacyOrigin, normalizeApiBaseUrl } from '../auth/authApi';
+import { normalizeApiBaseUrl } from '../auth/authApi';
 import {
   ProjectDetailSchema,
   ProjectSummarySchema,
@@ -103,18 +103,44 @@ export function buildProjectMetadataDictionary(project: ProjectDetail): ProjectM
 }
 
 /**
+ * Normalizes an explicitly configured legacy Taiga base URL.
+ * Returns `null` when empty, invalid, or pointing back to the current SPA origin without
+ * a distinct base path prefix (preventing self-referencing reload loops).
+ */
+export function resolveLegacyBaseUrl(legacyBaseUrl?: string | null): string | null {
+  if (!legacyBaseUrl) return null;
+  const trimmed = legacyBaseUrl.trim().replace(/\/+$/, '');
+  if (!trimmed) return null;
+
+  if (typeof window !== 'undefined' && window.location?.origin) {
+    try {
+      const parsed = new URL(trimmed, window.location.origin);
+      const isSameOrigin = parsed.origin === window.location.origin;
+      const normalizedBasePath = parsed.pathname.replace(/\/+$/, '');
+      if (isSameOrigin && normalizedBasePath.length === 0) {
+        return null;
+      }
+      return `${parsed.origin}${normalizedBasePath}`;
+    } catch {
+      return null;
+    }
+  }
+
+  return trimmed;
+}
+
+/**
  * Builds the exact Legacy Taiga deep-link URL preserving the current pathname & search query.
- * Supports an optional explicit `legacyBaseUrl` when `another-taiga-front` replaces the primary origin.
+ * Returns `null` when no distinct `legacyBaseUrl` is configured so callers never fall back to
+ * the current SPA URL and create a self-referencing loop.
  */
 export function buildLegacyTaigaUrl(
-  apiBaseUrl: string,
+  _apiBaseUrl: string,
   currentPath: string,
   legacyBaseUrl?: string | null
-): string {
-  const origin =
-    legacyBaseUrl && legacyBaseUrl.trim().length > 0
-      ? legacyBaseUrl.trim().replace(/\/+$/, '')
-      : deriveLegacyOrigin(apiBaseUrl);
+): string | null {
+  const baseUrl = resolveLegacyBaseUrl(legacyBaseUrl);
+  if (!baseUrl) return null;
   const normalizedPath = currentPath.startsWith('/') ? currentPath : `/${currentPath}`;
-  return `${origin}${normalizedPath}`;
+  return `${baseUrl}${normalizedPath}`;
 }
