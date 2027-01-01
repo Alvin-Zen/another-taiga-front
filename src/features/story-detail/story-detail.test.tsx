@@ -14,6 +14,7 @@ import {
   buildStoryPatch,
   computeThreeWayDiff,
   isOccConflictResponse,
+  normalizeSublistIndentForRender,
   sanitizePreviewUrl,
   validateAttachmentFile,
   type StoryDetail,
@@ -337,6 +338,131 @@ describe('Safe GFM preview & sanitization', () => {
     expect(preview.querySelector('img')).toBeNull();
     expect(within(preview).getByText('Tasks')).toBeInTheDocument();
     expect(within(preview).getByText('3')).toBeInTheDocument();
+  });
+
+  it('defaults non-empty descriptions to Preview, empty descriptions to Write, and enters edit mode on click', () => {
+    const adapter = makeAdapter();
+
+    const { rerender } = render(
+      <StoryDetailPanel
+        projectId={3}
+        usRef={14}
+        mode="dock"
+        story={makeStory({ id: 488, description: '### Heading\n\n- bullet one\n- bullet two' })}
+        metadata={SAMPLE_METADATA}
+        adapter={adapter}
+      />
+    );
+
+    expect(screen.getByRole('button', { name: 'Preview' })).toHaveAttribute('aria-pressed', 'true');
+    const preview = screen.getByTestId('story-markdown-preview');
+    expect(preview.querySelector('h3')).toHaveTextContent('Heading');
+    expect(preview.querySelectorAll('ul > li')).toHaveLength(2);
+
+    // Clicking the preview content area smoothly enters Write mode
+    fireEvent.click(preview);
+    expect(screen.getByRole('button', { name: 'Write' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('story-markdown-input')).toBeInTheDocument();
+
+    // Switching to a story with empty description defaults to Write mode
+    rerender(
+      <StoryDetailPanel
+        projectId={3}
+        usRef={15}
+        mode="dock"
+        story={makeStory({ id: 489, ref: 15, description: '' })}
+        metadata={SAMPLE_METADATA}
+        adapter={adapter}
+      />
+    );
+    expect(screen.getByRole('button', { name: 'Write' })).toHaveAttribute('aria-pressed', 'true');
+
+    // Switching back to a story with non-empty description resets to Preview mode
+    rerender(
+      <StoryDetailPanel
+        projectId={3}
+        usRef={16}
+        mode="dock"
+        story={makeStory({ id: 490, ref: 16, description: '> Quoted note' })}
+        metadata={SAMPLE_METADATA}
+        adapter={adapter}
+      />
+    );
+    expect(screen.getByRole('button', { name: 'Preview' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('story-markdown-preview').querySelector('blockquote')).toHaveTextContent(
+      'Quoted note'
+    );
+  });
+
+  it('does not switch to edit mode when clicking a link inside preview', () => {
+    render(
+      <MarkdownEditor
+        value="[Open docs](https://example.com/docs)"
+        onChange={() => {}}
+        defaultViewMode="preview"
+      />
+    );
+
+    const preview = screen.getByTestId('story-markdown-preview');
+    const link = within(preview).getByRole('link', { name: 'Open docs' });
+    fireEvent.click(link);
+    expect(screen.getByRole('button', { name: 'Preview' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('normalizes 2-space nested sublists under ordered items for display without mutating raw source', () => {
+    const raw = [
+      '1. Parent item',
+      '  - Nested child A',
+      '  - Nested child B',
+      '2. Second item',
+      '',
+      '```md',
+      '1. Code fence',
+      '  - Must not change',
+      '```',
+    ].join('\n');
+
+    const normalized = normalizeSublistIndentForRender(raw);
+    expect(normalized).toContain('1. Parent item\n   - Nested child A\n   - Nested child B');
+    expect(normalized).toContain('1. Code fence\n  - Must not change');
+
+    render(<MarkdownEditor value={raw} onChange={() => {}} defaultViewMode="preview" />);
+    const preview = screen.getByTestId('story-markdown-preview');
+    const nestedItems = preview.querySelectorAll('ol > li > ul > li');
+    expect(nestedItems).toHaveLength(2);
+    expect(nestedItems[0]).toHaveTextContent('Nested child A');
+    expect(nestedItems[1]).toHaveTextContent('Nested child B');
+  });
+
+  it('renders inline code and autolinks safely in story comments', () => {
+    const adapter = makeAdapter();
+    render(
+      <StoryDetailPanel
+        projectId={3}
+        usRef={14}
+        mode="dock"
+        story={makeStory({
+          comments: [
+            {
+              id: 'c-md',
+              author: { id: 11, username: 'bob', fullName: 'Bob Chen', avatarUrl: null },
+              body: 'Fixed in `ccddf402`, see https://github.com/Alvin-Zen/another-taiga-front and [bad](javascript:alert(1)).',
+              createdAt: '2026-12-31T10:00:00Z',
+            },
+          ],
+        })}
+        metadata={SAMPLE_METADATA}
+        adapter={adapter}
+      />
+    );
+
+    const commentsSection = screen.getByRole('region', { name: 'Comments' });
+    expect(commentsSection.querySelector('code')).toHaveTextContent('ccddf402');
+    const links = commentsSection.querySelectorAll('a');
+    expect(links).toHaveLength(1);
+    expect(links[0]).toHaveAttribute('href', 'https://github.com/Alvin-Zen/another-taiga-front');
+    expect(links[0]).toHaveAttribute('target', '_blank');
+    expect(links[0]).toHaveAttribute('rel', 'noopener noreferrer');
   });
 });
 

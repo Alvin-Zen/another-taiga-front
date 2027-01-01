@@ -38,9 +38,33 @@ test.describe('Lossless CodeMirror 6 round-trip & taiga-events realtime WS', () 
     });
 
     await page.goto('/?view=story-detail');
+    // Non-empty descriptions default to Preview mode (US-#26)
+    await expect(page.getByTestId('story-markdown-preview')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Preview' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+
+    // Verify list markers, blockquote border, nested list, and comment Markdown
+    const preview = page.getByTestId('story-markdown-preview');
+    const ulStyle = await preview.locator('.sd-prose > ul').first().evaluate((el) => getComputedStyle(el).listStyleType);
+    expect(ulStyle).toBe('disc');
+    const olStyle = await preview.locator('.sd-prose > ol').first().evaluate((el) => getComputedStyle(el).listStyleType);
+    expect(olStyle).toBe('decimal');
+    const nestedItems = preview.locator('.sd-prose ol > li > ul > li');
+    await expect(nestedItems).toHaveCount(2);
+    const bqBorder = await preview.locator('.sd-prose blockquote').first().evaluate((el) => getComputedStyle(el).borderInlineStartWidth);
+    expect(bqBorder).toBe('3px');
+    await expect(page.locator('.sd-comment-body code')).toHaveText('ccddf402');
+    await expect(page.locator('.sd-comment-body a')).toHaveAttribute(
+      'href',
+      'https://github.com/Alvin-Zen/another-taiga-front'
+    );
+
+    // Switch to Write mode to verify untampered raw bytes are inside CodeMirror
+    await page.getByRole('button', { name: 'Write' }).click();
     await expect(page.locator('.cm-editor')).toBeVisible();
 
-    // Verify untampered initial text is inside CodeMirror
     const cmText = await page.locator('.cm-content').textContent();
     expect(cmText).toContain('Legacy   Spec   Heading');
     expect(cmText).toContain('<div class="legacy-note">Keep <b>raw</b> HTML untouched.</div>');
