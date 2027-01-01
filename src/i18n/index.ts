@@ -13,6 +13,13 @@ import { en } from './en';
 import type { I18nDictionary, LocaleCode, TextDirection, TranslationParams } from './types';
 import { zhHans } from './zh-Hans';
 
+export {
+  getMessages,
+  normalizeLocale,
+  t,
+  type MessageKey,
+  type SupportedLocale,
+} from './shell';
 export type { I18nDictionary, LocaleCode, TextDirection, TranslationParams } from './types';
 export { en } from './en';
 export { zhHans } from './zh-Hans';

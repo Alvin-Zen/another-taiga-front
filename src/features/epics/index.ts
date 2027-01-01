@@ -23,6 +23,7 @@ export {
   type EpicRelatedStoriesPanelProps,
 } from './components/EpicRelatedStoriesPanel';
 export { EpicRow, type EpicRowProps } from './components/EpicRow';
+export { EpicsStub, default, type EpicsStubProps } from './components/EpicsStub';
 export { EpicsWorkspace, type EpicsWorkspaceProps } from './components/EpicsWorkspace';
 export {
   computeEpicProgress,
