@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import ky from 'ky';
+import ky, { type KyInstance } from 'ky';
 import { z } from 'zod';
 import { normalizeApiBaseUrl } from '../auth/authApi';
 import type { WorkspaceSearch } from './searchSchema';
@@ -95,25 +95,28 @@ export interface FetchFiltersDataParams {
   apiBaseUrl: string;
   projectId: number;
   authToken?: string | null;
+  apiClient?: KyInstance;
 }
 
 export async function fetchUserStoryFiltersData({
   apiBaseUrl,
   projectId,
   authToken,
+  apiClient,
 }: FetchFiltersDataParams): Promise<UserStoryFiltersData> {
-  const url = `${normalizeApiBaseUrl(apiBaseUrl)}/userstories/filters_data`;
-  const headers: Record<string, string> = authToken
-    ? { Authorization: `Bearer ${authToken}` }
-    : {};
-
-  const raw = await ky
-    .get(url, {
-      headers,
-      searchParams: { project: String(projectId) },
-      timeout: 15_000,
-    })
-    .json<unknown>();
+  const raw = apiClient
+    ? await apiClient
+        .get('userstories/filters_data', {
+          searchParams: { project: String(projectId) },
+        })
+        .json<unknown>()
+    : await ky
+        .get(`${normalizeApiBaseUrl(apiBaseUrl)}/userstories/filters_data`, {
+          headers: authToken ? { Authorization: `Bearer ${authToken}` } : {},
+          searchParams: { project: String(projectId) },
+          timeout: 15_000,
+        })
+        .json<unknown>();
 
   return UserStoryFiltersDataSchema.parse(raw);
 }
@@ -123,6 +126,7 @@ export interface UseFiltersDataOptions {
   projectId?: number | null;
   authToken?: string | null;
   enabled?: boolean;
+  apiClient?: KyInstance;
 }
 
 export function useFiltersData({
@@ -130,6 +134,7 @@ export function useFiltersData({
   projectId,
   authToken,
   enabled = true,
+  apiClient,
 }: UseFiltersDataOptions) {
   return useQuery({
     queryKey: ['userstories', 'filters_data', apiBaseUrl, projectId],
@@ -141,6 +146,7 @@ export function useFiltersData({
         apiBaseUrl,
         projectId,
         authToken,
+        apiClient,
       });
     },
     enabled: Boolean(enabled && typeof projectId === 'number' && Number.isFinite(projectId)),

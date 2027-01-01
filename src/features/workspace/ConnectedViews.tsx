@@ -1,0 +1,947 @@
+import { useCallback, useMemo } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { ExternalLink, RefreshCw } from 'lucide-react';
+import { Button, Icon } from '../../components/ui';
+import { isRtlLanguage, type RuntimeConfig } from '../../config/runtimeConfig';
+import { usePreferences } from '../../app/PreferencesContext';
+import { I18nProvider, t, type SupportedLocale } from '../../i18n';
+import { useAuth } from '../auth';
+import {
+  BacklogWorkspace,
+  type BacklogDataAdapter,
+  type BacklogStory,
+  type BacklogViewMode,
+  type BulkCreateStoriesPayload,
+  type BulkOrderItem,
+  type MilestoneInput,
+  type StoryPatch as BacklogStoryPatch,
+} from '../backlog';
+import { EpicsWorkspace } from '../epics';
+import { filterStoriesBySearch, type WorkspaceSearch } from '../filters';
+import {
+  KanbanBoard,
+  type BulkKanbanOrderPayload,
+  type KanbanUserStory,
+  type StoryQuickPatch,
+} from '../kanban';
+import type { ProjectMetadataCacheEntry } from '../projects';
+import { StoryDetailPage, StoryDetailPanel, type StoryProjectMetadata } from '../story-detail';
+import { useWorkspaceApiClient } from './ApiClientContext';
+import {
+  bulkCreateWorkspaceStories,
+  bulkUpdateBacklogOrder,
+  bulkUpdateKanbanOrder,
+  createClientEpicsAdapter,
+  createClientStoryDetailAdapter,
+  createWorkspaceMilestone,
+  deleteWorkspaceMilestone,
+  fetchProjectEpics,
+  fetchProjectMilestones,
+  fetchProjectUserStories,
+  fetchStoryDetailBundle,
+  mapToBacklogData,
+  mapToEpicsData,
+  mapToKanbanData,
+  patchBacklogStory,
+  patchKanbanStoryQuick,
+  updateWorkspaceMilestone,
+  type WorkspaceUserStoryDto,
+} from './workspaceApi';
+import './workspace.css';
+
+function filterRawStories(
+  rawStories: readonly WorkspaceUserStoryDto[],
+  search: WorkspaceSearch
+): WorkspaceUserStoryDto[] {
+  return filterStoriesBySearch(
+    rawStories.map((dto) => ({
+      dto,
+      ref: dto.ref,
+      subject: dto.subject,
+      statusId: dto.status,
+      assignedToId: dto.assigned_to ?? null,
+      epicIds: (dto.epics ?? []).map((e) => e.id),
+      swimlaneId: dto.swimlane ?? null,
+      milestoneId: dto.milestone ?? null,
+    })),
+    search
+  ).map((wrapped) => wrapped.dto);
+}
+
+function WorkspaceLoadingSkeleton({ label }: { label: string }) {
+  return (
+    <div className="ws-loading" role="status" aria-live="polite" aria-label={label}>
+      <div className="ws-loading-bar" />
+      <div className="ws-loading-grid">
+        <div className="ws-loading-card" />
+        <div className="ws-loading-card" />
+        <div className="ws-loading-card" />
+        <div className="ws-loading-card" />
+      </div>
+    </div>
+  );
+}
+
+function WorkspaceErrorBanner({
+  locale,
+  message,
+  legacyUrl,
+  onRetry,
+}: {
+  locale: SupportedLocale;
+  message: string;
+  legacyUrl: string;
+  onRetry?: () => void;
+}) {
+  return (
+    <div className="ws-status-banner" role="alert">
+      <span className="ws-status-text">{message}</span>
+      <div className="ws-status-actions">
+        {onRetry && (
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            onClick={onRetry}
+            leadingIcon={<Icon icon={RefreshCw} size={13} textWeight={500} />}
+          >
+            <span>{locale === 'zh' ? '重试' : 'Retry'}</span>
+          </Button>
+        )}
+        <a
+          href={legacyUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="ui-btn"
+          data-variant="secondary"
+          data-size="sm"
+          data-trailing-icon="true"
+        >
+          <span>{t(locale, 'openLegacyTaiga')}</span>
+          <Icon icon={ExternalLink} size={13} textWeight={500} directional />
+        </a>
+      </div>
+    </div>
+  );
+}
+
+export interface ConnectedWorkspaceBaseProps {
+  config: RuntimeConfig;
+  locale: SupportedLocale;
+  languageTag: string;
+  projectSlug: string;
+  projectMeta?: ProjectMetadataCacheEntry;
+  isProjectLoading: boolean;
+  projectError?: Error | null;
+  onRetryProject?: () => void;
+  search: WorkspaceSearch;
+  legacyUrl: string;
+  activePeekRef: number | null;
+  onTogglePeek: (storyRef: number) => void;
+  onVisibleStoryRefsChange?: (refs: number[]) => void;
+  onChangeViewMode?: (mode: BacklogViewMode) => void;
+}
+
+export function ConnectedKanbanView({
+  config,
+  locale,
+  languageTag,
+  projectSlug,
+  projectMeta,
+  isProjectLoading,
+  projectError,
+  onRetryProject,
+  search,
+  legacyUrl,
+  activePeekRef,
+  onTogglePeek,
+  onVisibleStoryRefsChange,
+}: ConnectedWorkspaceBaseProps) {
+  const apiClient = useWorkspaceApiClient();
+  const queryClient = useQueryClient();
+  const { density } = usePreferences();
+  const projectId = projectMeta?.project.id;
+
+  const storiesQuery = useQuery({
+    queryKey: ['workspace', 'userstories', projectId, 'kanban'],
+    queryFn: () => fetchProjectUserStories(apiClient!, projectId!, { excludeArchived: true }),
+    enabled: Boolean(apiClient && typeof projectId === 'number'),
+    staleTime: 30_000,
+  });
+
+  const milestonesQuery = useQuery({
+    queryKey: ['workspace', 'milestones', projectId],
+    queryFn: () => fetchProjectMilestones(apiClient!, projectId!),
+    enabled: Boolean(apiClient && typeof projectId === 'number'),
+    staleTime: 60_000,
+  });
+
+  const epicsQuery = useQuery({
+    queryKey: ['workspace', 'epics', projectId],
+    queryFn: () => fetchProjectEpics(apiClient!, projectId!),
+    enabled: Boolean(
+      apiClient && typeof projectId === 'number' && projectMeta?.project.is_epics_activated
+    ),
+    staleTime: 60_000,
+  });
+
+  const filteredRaw = useMemo(
+    () => filterRawStories(storiesQuery.data ?? [], search),
+    [storiesQuery.data, search]
+  );
+
+  const kanbanData = useMemo(() => {
+    if (!projectMeta) return null;
+    return mapToKanbanData(
+      projectMeta,
+      filteredRaw,
+      milestonesQuery.data ?? [],
+      epicsQuery.data ?? []
+    );
+  }, [projectMeta, filteredRaw, milestonesQuery.data, epicsQuery.data]);
+
+  const rawById = useMemo(() => {
+    const map = new Map<number, WorkspaceUserStoryDto>();
+    for (const item of storiesQuery.data ?? []) {
+      map.set(item.id, item);
+    }
+    return map;
+  }, [storiesQuery.data]);
+
+  const invalidateStories = useCallback(() => {
+    if (typeof projectId !== 'number') return;
+    void queryClient.invalidateQueries({ queryKey: ['workspace', 'userstories', projectId] });
+    void queryClient.invalidateQueries({ queryKey: ['userstories', 'filters_data'] });
+  }, [projectId, queryClient]);
+
+  const bulkOrderMutation = useMutation({
+    mutationFn: async (payload: BulkKanbanOrderPayload) => {
+      if (!apiClient) return;
+      await bulkUpdateKanbanOrder(apiClient, payload);
+    },
+    onSuccess: () => {
+      invalidateStories();
+    },
+  });
+
+  const quickPatchMutation = useMutation({
+    mutationFn: async ({
+      story,
+      patch,
+    }: {
+      story: KanbanUserStory;
+      patch: StoryQuickPatch;
+    }) => {
+      if (!apiClient || !projectMeta) return;
+      await patchKanbanStoryQuick(
+        apiClient,
+        projectMeta,
+        story,
+        rawById.get(story.id),
+        patch
+      );
+      return patch;
+    },
+    onSuccess: (patch) => {
+      invalidateStories();
+      if (patch?.epicId !== undefined) {
+        void queryClient.invalidateQueries({ queryKey: ['workspace', 'epics', projectId] });
+      }
+    },
+  });
+
+  const activeError =
+    projectError ?? storiesQuery.error ?? milestonesQuery.error ?? epicsQuery.error ?? null;
+
+  const handleRetryAll = useCallback(() => {
+    if (projectError) onRetryProject?.();
+    if (storiesQuery.isError) void storiesQuery.refetch();
+    if (milestonesQuery.isError) void milestonesQuery.refetch();
+    if (epicsQuery.isError) void epicsQuery.refetch();
+  }, [epicsQuery, milestonesQuery, onRetryProject, projectError, storiesQuery]);
+
+  const dir = isRtlLanguage(config, languageTag) ? 'rtl' : 'ltr';
+  const uncategorizedLabel = locale === 'zh' ? '未归类泳道' : 'Unassigned';
+
+  return (
+    <section className="ws-stage" aria-labelledby="kanban-heading" data-project-slug={projectSlug}>
+      <h1 id="kanban-heading" className="ws-sr-only">
+        {t(locale, 'stubKanbanTitle')}
+      </h1>
+
+      {isProjectLoading || (projectMeta && storiesQuery.isPending) ? (
+        <WorkspaceLoadingSkeleton label={t(locale, 'stubKanbanTitle')} />
+      ) : activeError || !projectMeta || !kanbanData ? (
+        <WorkspaceErrorBanner
+          locale={locale}
+          message={
+            activeError?.message ??
+            (locale === 'zh' ? '无法加载项目看板数据。' : 'Unable to load project board data.')
+          }
+          legacyUrl={legacyUrl}
+          onRetry={handleRetryAll}
+        />
+      ) : (
+        <KanbanBoard
+          projectId={projectMeta.project.id}
+          statuses={kanbanData.statuses}
+          swimlanes={kanbanData.swimlanes}
+          stories={kanbanData.stories}
+          members={kanbanData.members}
+          pointOptions={kanbanData.pointOptions}
+          milestones={kanbanData.milestones}
+          epics={kanbanData.epics}
+          density={density}
+          dir={dir}
+          uncategorizedLabel={uncategorizedLabel}
+          activePeekRef={activePeekRef}
+          onTogglePeek={onTogglePeek}
+          onVisibleStoryRefsChange={onVisibleStoryRefsChange}
+          onBulkUpdateOrder={(payload) => bulkOrderMutation.mutateAsync(payload)}
+          onQuickPatch={(story, patch) =>
+            quickPatchMutation.mutateAsync({ story, patch }).then(() => undefined)
+          }
+        />
+      )}
+    </section>
+  );
+}
+
+export function ConnectedBacklogView({
+  config,
+  locale,
+  languageTag,
+  projectSlug,
+  projectMeta,
+  isProjectLoading,
+  projectError,
+  onRetryProject,
+  search,
+  legacyUrl,
+  activePeekRef,
+  onTogglePeek,
+  onVisibleStoryRefsChange,
+  onChangeViewMode,
+}: ConnectedWorkspaceBaseProps) {
+  const apiClient = useWorkspaceApiClient();
+  const queryClient = useQueryClient();
+  const { density, setDensity, theme } = usePreferences();
+  const projectId = projectMeta?.project.id;
+
+  const storiesQuery = useQuery({
+    queryKey: ['workspace', 'userstories', projectId, 'all'],
+    queryFn: () => fetchProjectUserStories(apiClient!, projectId!, { excludeArchived: false }),
+    enabled: Boolean(apiClient && typeof projectId === 'number'),
+    staleTime: 30_000,
+  });
+
+  const milestonesQuery = useQuery({
+    queryKey: ['workspace', 'milestones', projectId],
+    queryFn: () => fetchProjectMilestones(apiClient!, projectId!),
+    enabled: Boolean(apiClient && typeof projectId === 'number'),
+    staleTime: 30_000,
+  });
+
+  const epicsQuery = useQuery({
+    queryKey: ['workspace', 'epics', projectId],
+    queryFn: () => fetchProjectEpics(apiClient!, projectId!),
+    enabled: Boolean(
+      apiClient && typeof projectId === 'number' && projectMeta?.project.is_epics_activated
+    ),
+    staleTime: 60_000,
+  });
+
+  const filteredRaw = useMemo(
+    () => filterRawStories(storiesQuery.data ?? [], search),
+    [storiesQuery.data, search]
+  );
+
+  const backlogData = useMemo(() => {
+    if (!projectMeta) return null;
+    return mapToBacklogData(
+      projectMeta,
+      filteredRaw,
+      milestonesQuery.data ?? [],
+      epicsQuery.data ?? []
+    );
+  }, [projectMeta, filteredRaw, milestonesQuery.data, epicsQuery.data]);
+
+  const rawById = useMemo(() => {
+    const map = new Map<number, WorkspaceUserStoryDto>();
+    for (const item of storiesQuery.data ?? []) {
+      map.set(item.id, item);
+    }
+    return map;
+  }, [storiesQuery.data]);
+
+  const invalidateBacklogQueries = useCallback(() => {
+    if (typeof projectId !== 'number') return;
+    void queryClient.invalidateQueries({ queryKey: ['workspace', 'userstories', projectId] });
+    void queryClient.invalidateQueries({ queryKey: ['workspace', 'milestones', projectId] });
+    void queryClient.invalidateQueries({ queryKey: ['projects', 'by-slug', projectSlug] });
+    void queryClient.invalidateQueries({ queryKey: ['userstories', 'filters_data'] });
+  }, [projectId, projectSlug, queryClient]);
+
+  const patchStoryMutation = useMutation({
+    mutationFn: async ({
+      storyId,
+      patch,
+      expectedVersion,
+    }: {
+      storyId: number;
+      patch: BacklogStoryPatch;
+      expectedVersion: number;
+    }) => {
+      if (!apiClient || !projectMeta) return;
+      const raw = rawById.get(storyId);
+      const currentEpics = (raw?.epics ?? []).map((e) => e.id);
+      await patchBacklogStory(
+        apiClient,
+        projectMeta,
+        storyId,
+        raw,
+        currentEpics,
+        patch,
+        expectedVersion
+      );
+    },
+    onSuccess: () => invalidateBacklogQueries(),
+  });
+
+  const bulkOrderMutation = useMutation({
+    mutationFn: async ({
+      milestoneId,
+      items,
+    }: {
+      milestoneId: number | null;
+      items: BulkOrderItem[];
+    }) => {
+      if (!apiClient || typeof projectId !== 'number') return;
+      await bulkUpdateBacklogOrder(apiClient, projectId, milestoneId, items);
+    },
+    onSuccess: () => invalidateBacklogQueries(),
+  });
+
+  const bulkCreateMutation = useMutation({
+    mutationFn: async (payload: BulkCreateStoriesPayload): Promise<BacklogStory[]> => {
+      if (!apiClient || !projectMeta) return [];
+      const created = await bulkCreateWorkspaceStories(apiClient, payload);
+      return mapToBacklogData(projectMeta, created, [], []).stories;
+    },
+    onSuccess: () => invalidateBacklogQueries(),
+  });
+
+  const createMsMutation = useMutation({
+    mutationFn: async (input: MilestoneInput) => {
+      if (!apiClient || typeof projectId !== 'number') {
+        throw new Error('Workspace API client unavailable.');
+      }
+      return createWorkspaceMilestone(apiClient, projectId, input);
+    },
+    onSuccess: () => invalidateBacklogQueries(),
+  });
+
+  const updateMsMutation = useMutation({
+    mutationFn: async ({
+      milestoneId,
+      input,
+    }: {
+      milestoneId: number;
+      input: Partial<MilestoneInput>;
+    }) => {
+      if (!apiClient) {
+        throw new Error('Workspace API client unavailable.');
+      }
+      return updateWorkspaceMilestone(apiClient, milestoneId, input);
+    },
+    onSuccess: () => invalidateBacklogQueries(),
+  });
+
+  const deleteMsMutation = useMutation({
+    mutationFn: async (milestoneId: number) => {
+      if (!apiClient) return;
+      await deleteWorkspaceMilestone(apiClient, milestoneId);
+    },
+    onSuccess: () => invalidateBacklogQueries(),
+  });
+
+  const adapter = useMemo<BacklogDataAdapter>(
+    () => ({
+      patchStory: (storyId, patch, expectedVersion) =>
+        patchStoryMutation.mutateAsync({ storyId, patch, expectedVersion }),
+      bulkUpdateBacklogOrder: (milestoneId, items) =>
+        bulkOrderMutation.mutateAsync({ milestoneId, items }),
+      bulkCreateStories: (payload) => bulkCreateMutation.mutateAsync(payload),
+      createMilestone: (input) => createMsMutation.mutateAsync(input),
+      updateMilestone: (milestoneId, input) =>
+        updateMsMutation.mutateAsync({ milestoneId, input }),
+      deleteMilestone: (milestoneId) => deleteMsMutation.mutateAsync(milestoneId),
+      onPeekChange: (peekValue) => {
+        if (!peekValue) {
+          if (activePeekRef !== null) onTogglePeek(activePeekRef);
+          return;
+        }
+        const match = /^us-(\d+)$/.exec(peekValue);
+        if (match) {
+          onTogglePeek(Number.parseInt(match[1], 10));
+        }
+      },
+    }),
+    [
+      activePeekRef,
+      bulkCreateMutation,
+      bulkOrderMutation,
+      createMsMutation,
+      deleteMsMutation,
+      onTogglePeek,
+      patchStoryMutation,
+      updateMsMutation,
+    ]
+  );
+
+  const activeError =
+    projectError ?? storiesQuery.error ?? milestonesQuery.error ?? epicsQuery.error ?? null;
+
+  const handleRetryAll = useCallback(() => {
+    if (projectError) onRetryProject?.();
+    if (storiesQuery.isError) void storiesQuery.refetch();
+    if (milestonesQuery.isError) void milestonesQuery.refetch();
+    if (epicsQuery.isError) void epicsQuery.refetch();
+  }, [epicsQuery, milestonesQuery, onRetryProject, projectError, storiesQuery]);
+
+  const dir = isRtlLanguage(config, languageTag) ? 'rtl' : 'ltr';
+  const resolvedViewMode: BacklogViewMode = search.mode === 'list' ? 'single' : 'split';
+
+  return (
+    <section className="ws-stage" aria-labelledby="backlog-heading" data-project-slug={projectSlug}>
+      <h1 id="backlog-heading" className="ws-sr-only">
+        {t(locale, 'stubBacklogTitle')}
+      </h1>
+
+      {isProjectLoading || (projectMeta && (storiesQuery.isPending || milestonesQuery.isPending)) ? (
+        <WorkspaceLoadingSkeleton label={t(locale, 'stubBacklogTitle')} />
+      ) : activeError || !projectMeta || !backlogData ? (
+        <WorkspaceErrorBanner
+          locale={locale}
+          message={
+            activeError?.message ??
+            (locale === 'zh' ? '无法加载待办池数据。' : 'Unable to load project backlog data.')
+          }
+          legacyUrl={legacyUrl}
+          onRetry={handleRetryAll}
+        />
+      ) : (
+        <BacklogWorkspace
+          project={backlogData.backlogProject}
+          initialStories={backlogData.stories}
+          initialMilestones={backlogData.milestones}
+          defaultViewMode={resolvedViewMode}
+          viewMode={resolvedViewMode}
+          onViewModeChange={onChangeViewMode}
+          defaultDensity={density}
+          onDensityChange={setDensity}
+          embeddedInShell
+          adapter={adapter}
+          dir={dir}
+          theme={theme}
+          activePeekRef={activePeekRef}
+          onTogglePeek={onTogglePeek}
+          onVisibleStoryRefsChange={onVisibleStoryRefsChange}
+        />
+      )}
+    </section>
+  );
+}
+
+export function ConnectedEpicsView({
+  config,
+  locale,
+  languageTag,
+  projectSlug,
+  projectMeta,
+  isProjectLoading,
+  projectError,
+  onRetryProject,
+  search,
+  legacyUrl,
+  activePeekRef,
+  onTogglePeek,
+}: ConnectedWorkspaceBaseProps) {
+  const apiClient = useWorkspaceApiClient();
+  const queryClient = useQueryClient();
+  const { density, setDensity } = usePreferences();
+  const projectId = projectMeta?.project.id;
+
+  const epicsQuery = useQuery({
+    queryKey: ['workspace', 'epics', projectId],
+    queryFn: () => fetchProjectEpics(apiClient!, projectId!),
+    enabled: Boolean(apiClient && typeof projectId === 'number'),
+    staleTime: 30_000,
+  });
+
+  const storiesQuery = useQuery({
+    queryKey: ['workspace', 'userstories', projectId, 'all'],
+    queryFn: () => fetchProjectUserStories(apiClient!, projectId!, { excludeArchived: false }),
+    enabled: Boolean(apiClient && typeof projectId === 'number'),
+    staleTime: 30_000,
+  });
+
+  const filteredStories = useMemo(
+    () => filterRawStories(storiesQuery.data ?? [], search),
+    [storiesQuery.data, search]
+  );
+
+  const epicsData = useMemo(() => {
+    if (!projectMeta) return null;
+    return mapToEpicsData(projectMeta, epicsQuery.data ?? [], filteredStories);
+  }, [projectMeta, epicsQuery.data, filteredStories]);
+
+  const invalidateEpicsQueries = useCallback(() => {
+    if (typeof projectId !== 'number') return;
+    void queryClient.invalidateQueries({ queryKey: ['workspace', 'epics', projectId] });
+    void queryClient.invalidateQueries({ queryKey: ['workspace', 'userstories', projectId] });
+    void queryClient.invalidateQueries({ queryKey: ['userstories', 'filters_data'] });
+  }, [projectId, queryClient]);
+
+  const adapter = useMemo(() => {
+    if (!apiClient) return undefined;
+    const base = createClientEpicsAdapter(apiClient, invalidateEpicsQueries);
+    return {
+      ...base,
+      onPeekChange: (peekVal: string | null) => {
+        if (!peekVal) return;
+        const match = /^us-(\d+)$/.exec(peekVal);
+        if (match) {
+          onTogglePeek(Number.parseInt(match[1], 10));
+        }
+      },
+    };
+  }, [apiClient, invalidateEpicsQueries, onTogglePeek]);
+
+  const activeError = projectError ?? epicsQuery.error ?? storiesQuery.error ?? null;
+
+  const handleRetryAll = useCallback(() => {
+    if (projectError) onRetryProject?.();
+    if (epicsQuery.isError) void epicsQuery.refetch();
+    if (storiesQuery.isError) void storiesQuery.refetch();
+  }, [epicsQuery, onRetryProject, projectError, storiesQuery]);
+
+  return (
+    <section className="ws-stage" aria-labelledby="epics-heading" data-project-slug={projectSlug}>
+      <h1 id="epics-heading" className="ws-sr-only">
+        {t(locale, 'stubEpicsTitle')}
+      </h1>
+
+      {isProjectLoading || (projectMeta && (epicsQuery.isPending || storiesQuery.isPending)) ? (
+        <WorkspaceLoadingSkeleton label={t(locale, 'stubEpicsTitle')} />
+      ) : activeError || !projectMeta || !epicsData ? (
+        <WorkspaceErrorBanner
+          locale={locale}
+          message={
+            activeError?.message ??
+            (locale === 'zh' ? '无法加载史诗数据。' : 'Unable to load project epics.')
+          }
+          legacyUrl={legacyUrl}
+          onRetry={handleRetryAll}
+        />
+      ) : (
+        <I18nProvider config={config} language={languageTag}>
+          <EpicsWorkspace
+            project={epicsData.epicsProject}
+            initialEpics={epicsData.epics}
+            initialDensity={density}
+            onDensityChange={setDensity}
+            embeddedInShell
+            activePeekRef={activePeekRef}
+            adapter={adapter}
+          />
+        </I18nProvider>
+      )}
+    </section>
+  );
+}
+
+export interface ConnectedStoryDetailViewProps {
+  config: RuntimeConfig;
+  locale: SupportedLocale;
+  projectSlug: string;
+  storyRef: number;
+  projectMeta?: ProjectMetadataCacheEntry;
+  isProjectLoading: boolean;
+  projectError?: Error | null;
+  onRetryProject?: () => void;
+  legacyUrl: string;
+  onBack?: () => void;
+}
+
+export function ConnectedStoryDetailView({
+  config,
+  locale,
+  projectSlug,
+  storyRef,
+  projectMeta,
+  isProjectLoading,
+  projectError,
+  onRetryProject,
+  legacyUrl,
+  onBack,
+}: ConnectedStoryDetailViewProps) {
+  const apiClient = useWorkspaceApiClient();
+  const queryClient = useQueryClient();
+  const { session } = useAuth();
+  const projectId = projectMeta?.project.id;
+
+  const allStoriesQuery = useQuery({
+    queryKey: ['workspace', 'userstories', projectId, 'kanban'],
+    queryFn: () => fetchProjectUserStories(apiClient!, projectId!, { excludeArchived: true }),
+    enabled: Boolean(apiClient && typeof projectId === 'number'),
+    staleTime: 60_000,
+  });
+
+  const detailQuery = useQuery({
+    queryKey: ['workspace', 'story-detail', projectId, storyRef],
+    queryFn: () => fetchStoryDetailBundle(apiClient!, projectMeta!, storyRef),
+    enabled: Boolean(apiClient && projectMeta && Number.isFinite(storyRef) && storyRef > 0),
+    staleTime: 15_000,
+    retry: false,
+  });
+
+  const mergedMetadata = useMemo<StoryProjectMetadata | null>(() => {
+    if (!detailQuery.data) return null;
+    return {
+      ...detailQuery.data.metadata,
+      references: (allStoriesQuery.data ?? []).map((s) => ({
+        ref: s.ref,
+        subject: s.subject,
+        kind: 'us' as const,
+      })),
+    };
+  }, [allStoriesQuery.data, detailQuery.data]);
+
+  const adapter = useMemo(() => {
+    if (!apiClient || !projectMeta) return null;
+    return createClientStoryDetailAdapter(
+      apiClient,
+      projectMeta,
+      session?.user
+        ? {
+            id: session.user.id,
+            username: session.user.username,
+            fullName: session.user.fullName,
+            avatarUrl: session.user.photo,
+          }
+        : undefined
+    );
+  }, [apiClient, projectMeta, session?.user]);
+
+  const handleStoryUpdated = useCallback(() => {
+    if (typeof projectId !== 'number') return;
+    void queryClient.invalidateQueries({ queryKey: ['workspace', 'userstories', projectId] });
+    void queryClient.invalidateQueries({
+      queryKey: ['workspace', 'story-detail', projectId, storyRef],
+    });
+  }, [projectId, queryClient, storyRef]);
+
+  const handleRetry = useCallback(() => {
+    if (projectError) onRetryProject?.();
+    if (detailQuery.isError) void detailQuery.refetch();
+  }, [detailQuery, onRetryProject, projectError]);
+
+  if (isProjectLoading || (projectMeta && detailQuery.isPending)) {
+    return <WorkspaceLoadingSkeleton label={`US-#${storyRef}`} />;
+  }
+
+  if (!projectMeta || !detailQuery.data || !mergedMetadata || !adapter) {
+    return (
+      <div className="ws-status-banner" role="alert">
+        <span className="ws-status-text">
+          {projectError?.message ??
+            detailQuery.error?.message ??
+            (locale === 'zh'
+              ? `未能加载用户故事 #${storyRef}。`
+              : `Unable to load user story #${storyRef}.`)}
+        </span>
+        <div className="ws-status-actions">
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            onClick={handleRetry}
+            leadingIcon={<Icon icon={RefreshCw} size={13} textWeight={500} />}
+          >
+            <span>{locale === 'zh' ? '重试' : 'Retry'}</span>
+          </Button>
+          {onBack && (
+            <Button type="button" size="sm" variant="secondary" onClick={onBack}>
+              <span>{t(locale, 'backToKanban')}</span>
+            </Button>
+          )}
+          <a
+            href={legacyUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="ui-btn"
+            data-variant="secondary"
+            data-size="sm"
+            data-trailing-icon="true"
+          >
+            <span>{t(locale, 'openLegacyTaiga')}</span>
+            <Icon icon={ExternalLink} size={13} textWeight={500} directional />
+          </a>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <StoryDetailPage
+      key={`${projectMeta.project.id}-${storyRef}`}
+      projectSlug={projectSlug}
+      projectName={projectMeta.project.name}
+      projectId={projectMeta.project.id}
+      usRef={storyRef}
+      story={detailQuery.data.story}
+      metadata={mergedMetadata}
+      adapter={adapter}
+      maxUploadFileSize={config.maxUploadFileSize}
+      onStoryUpdated={handleStoryUpdated}
+      onBack={onBack}
+    />
+  );
+}
+
+export interface ConnectedPeekStoryContentProps {
+  config: RuntimeConfig;
+  locale: SupportedLocale;
+  peekRef: number;
+  projectMeta?: ProjectMetadataCacheEntry;
+  legacyUrl: string;
+}
+
+export function ConnectedPeekStoryContent({
+  config,
+  locale,
+  peekRef,
+  projectMeta,
+  legacyUrl,
+}: ConnectedPeekStoryContentProps) {
+  const apiClient = useWorkspaceApiClient();
+  const queryClient = useQueryClient();
+  const { session } = useAuth();
+  const projectId = projectMeta?.project.id;
+
+  const allStoriesQuery = useQuery({
+    queryKey: ['workspace', 'userstories', projectId, 'kanban'],
+    queryFn: () => fetchProjectUserStories(apiClient!, projectId!, { excludeArchived: true }),
+    enabled: Boolean(apiClient && typeof projectId === 'number'),
+    staleTime: 60_000,
+  });
+
+  const detailQuery = useQuery({
+    queryKey: ['workspace', 'story-detail', projectId, peekRef],
+    queryFn: () => fetchStoryDetailBundle(apiClient!, projectMeta!, peekRef),
+    enabled: Boolean(apiClient && projectMeta && peekRef > 0),
+    staleTime: 15_000,
+    retry: false,
+  });
+
+  const mergedMetadata = useMemo<StoryProjectMetadata | null>(() => {
+    if (!detailQuery.data) return null;
+    return {
+      ...detailQuery.data.metadata,
+      references: (allStoriesQuery.data ?? []).map((s) => ({
+        ref: s.ref,
+        subject: s.subject,
+        kind: 'us' as const,
+      })),
+    };
+  }, [allStoriesQuery.data, detailQuery.data]);
+
+  const adapter = useMemo(() => {
+    if (!apiClient || !projectMeta) return null;
+    return createClientStoryDetailAdapter(
+      apiClient,
+      projectMeta,
+      session?.user
+        ? {
+            id: session.user.id,
+            username: session.user.username,
+            fullName: session.user.fullName,
+            avatarUrl: session.user.photo,
+          }
+        : undefined
+    );
+  }, [apiClient, projectMeta, session?.user]);
+
+  const handleStoryUpdated = useCallback(() => {
+    if (typeof projectId !== 'number') return;
+    void queryClient.invalidateQueries({ queryKey: ['workspace', 'userstories', projectId] });
+    void queryClient.invalidateQueries({
+      queryKey: ['workspace', 'story-detail', projectId, peekRef],
+    });
+  }, [peekRef, projectId, queryClient]);
+
+  if (!projectMeta || !apiClient || detailQuery.isError) {
+    return (
+      <div className="peek-dock-placeholder">
+        <h2 className="peek-dock-placeholder-title tabular-nums">
+          {t(locale, 'stubStoryTitle')} #{peekRef}
+        </h2>
+        <div className="peek-dock-placeholder-meta tabular-nums">
+          <span>
+            {detailQuery.isError
+              ? locale === 'zh'
+                ? `加载 #${peekRef} 失败`
+                : `Failed to load #${peekRef}`
+              : `?peek=us-${peekRef}`}
+          </span>
+        </div>
+        <div className="peek-dock-placeholder-actions" style={{ display: 'inline-flex', gap: '0.5rem' }}>
+          {detailQuery.isError && (
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              onClick={() => void detailQuery.refetch()}
+              leadingIcon={<Icon icon={RefreshCw} size={13} textWeight={500} />}
+            >
+              <span>{locale === 'zh' ? '重试' : 'Retry'}</span>
+            </Button>
+          )}
+          <a
+            href={legacyUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="ui-btn"
+            data-variant="secondary"
+            data-size="sm"
+            data-trailing-icon="true"
+          >
+            <span>{t(locale, 'openLegacyTaiga')}</span>
+            <Icon icon={ExternalLink} size={13} textWeight={500} directional />
+          </a>
+        </div>
+      </div>
+    );
+  }
+
+  if (detailQuery.isPending || !detailQuery.data || !mergedMetadata || !adapter) {
+    return <WorkspaceLoadingSkeleton label={`US-#${peekRef}`} />;
+  }
+
+  return (
+    <div className="ws-peek-scroll">
+      <StoryDetailPanel
+        key={`dock-${projectMeta.project.id}-${peekRef}`}
+        projectId={projectMeta.project.id}
+        usRef={peekRef}
+        mode="dock"
+        story={detailQuery.data.story}
+        metadata={mergedMetadata}
+        adapter={adapter}
+        maxUploadFileSize={config.maxUploadFileSize}
+        onStoryUpdated={handleStoryUpdated}
+      />
+    </div>
+  );
+}

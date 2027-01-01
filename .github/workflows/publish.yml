@@ -1,0 +1,138 @@
+name: Publish GHCR Container
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Verify, Build (< 25 MB) & Push GHCR Image
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      REGISTRY: ghcr.io
+      MAX_COMPRESSED_BYTES: '25000000'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Run quality, unit test, and clean-room craft gates
+        run: |
+          npm ci
+          npm run lint
+          npm run typecheck
+          npm test
+          npm run build
+          node scripts/verify-clean-room-and-craft.mjs
+
+      - name: Derive and validate image tags
+        id: meta
+        env:
+          RAW_REPO: ${{ github.repository }}
+          RAW_SHA: ${{ github.sha }}
+          RAW_REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          IMAGE_REPO="ghcr.io/$(printf '%s' "$RAW_REPO" | tr '[:upper:]' '[:lower:]')"
+          SHORT_SHA="$(printf '%s' "$RAW_SHA" | cut -c1-7)"
+          PKG_VER="$(node -p "require('./package.json').version")"
+          VERSION=""
+          PUSH_LATEST="false"
+
+          if [ "$RAW_REF" = "refs/heads/main" ]; then
+            PUSH_LATEST="true"
+          elif printf '%s' "$RAW_REF" | grep -q '^refs/tags/v'; then
+            CANDIDATE="${RAW_REF#refs/tags/v}"
+            if ! printf '%s' "$CANDIDATE" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+              echo "ERROR: Tag '$CANDIDATE' is not valid SemVer" >&2
+              exit 1
+            fi
+            VERSION="$CANDIDATE"
+            # Only non-prerelease tags matching or newer than package.json version advance :latest
+            if ! printf '%s' "$VERSION" | grep -q '-'; then
+              IS_GTE="$(node -e "
+                const parse = (v) => v.split('.').map(Number);
+                const [a1,a2,a3] = parse(process.argv[1]);
+                const [b1,b2,b3] = parse(process.argv[2]);
+                const ok = a1 > b1 || (a1 === b1 && (a2 > b2 || (a2 === b2 && a3 >= b3)));
+                process.stdout.write(ok ? 'true' : 'false');
+              " "$VERSION" "$PKG_VER")"
+              PUSH_LATEST="$IS_GTE"
+            fi
+          fi
+
+          {
+            echo "image_repo=${IMAGE_REPO}"
+            echo "short_sha=${SHORT_SHA}"
+            echo "version=${VERSION}"
+            echo "push_latest=${PUSH_LATEST}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Build Docker image
+        env:
+          IMAGE_REPO: ${{ steps.meta.outputs.image_repo }}
+          SHORT_SHA: ${{ steps.meta.outputs.short_sha }}
+        run: |
+          docker build -t "${IMAGE_REPO}:sha-${SHORT_SHA}" .
+
+      - name: Verify compressed image size (< 25 MB) & runtime contracts
+        env:
+          IMAGE_REPO: ${{ steps.meta.outputs.image_repo }}
+          SHORT_SHA: ${{ steps.meta.outputs.short_sha }}
+        run: |
+          set -euo pipefail
+          TAG="${IMAGE_REPO}:sha-${SHORT_SHA}"
+          COMPRESSED_BYTES="$(docker save "$TAG" | gzip -c | wc -c)"
+          echo "Compressed image size: ${COMPRESSED_BYTES} bytes (limit: ${MAX_COMPRESSED_BYTES} bytes)"
+          if [ "$COMPRESSED_BYTES" -ge "$MAX_COMPRESSED_BYTES" ]; then
+            echo "ERROR: Compressed image exceeds 25 MB budget!" >&2
+            exit 1
+          fi
+          ./scripts/verify-container.sh "$TAG"
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Tag and push images to GHCR
+        env:
+          IMAGE_REPO: ${{ steps.meta.outputs.image_repo }}
+          SHORT_SHA: ${{ steps.meta.outputs.short_sha }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          PUSH_LATEST: ${{ steps.meta.outputs.push_latest }}
+        run: |
+          set -euo pipefail
+          SHA_TAG="${IMAGE_REPO}:sha-${SHORT_SHA}"
+          docker push "$SHA_TAG"
+
+          if [ -n "$VERSION" ]; then
+            docker tag "$SHA_TAG" "${IMAGE_REPO}:${VERSION}"
+            docker push "${IMAGE_REPO}:${VERSION}"
+          fi
+
+          if [ "$PUSH_LATEST" = "true" ]; then
+            docker tag "$SHA_TAG" "${IMAGE_REPO}:latest"
+            docker push "${IMAGE_REPO}:latest"
+          fi

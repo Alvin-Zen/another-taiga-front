@@ -42,11 +42,18 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
 
+function matchesEntityId(candidateId: unknown, targetPk: number | string): boolean {
+  if (typeof candidateId !== 'number' && typeof candidateId !== 'string') {
+    return false;
+  }
+  return String(candidateId) === String(targetPk);
+}
+
 function extractEntityVersion(data: unknown, targetPk: number | string): number | null {
   if (Array.isArray(data)) {
     let maxVersion: number | null = null;
     for (const item of data) {
-      if (isRecord(item) && item.id === targetPk && typeof item.version === 'number') {
+      if (isRecord(item) && matchesEntityId(item.id, targetPk) && typeof item.version === 'number') {
         maxVersion = maxVersion === null ? item.version : Math.max(maxVersion, item.version);
       }
     }
@@ -57,8 +64,15 @@ function extractEntityVersion(data: unknown, targetPk: number | string): number 
     return null;
   }
 
-  if (data.id === targetPk && typeof data.version === 'number') {
+  if (matchesEntityId(data.id, targetPk) && typeof data.version === 'number') {
     return data.version;
+  }
+
+  if (isRecord(data.story)) {
+    const nestedStoryVersion = extractEntityVersion(data.story, targetPk);
+    if (nestedStoryVersion !== null) {
+      return nestedStoryVersion;
+    }
   }
 
   if (Array.isArray(data.items)) {

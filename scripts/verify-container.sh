@@ -101,13 +101,29 @@ if echo "$MOUNTED_BODY" | grep -q 'should-be-ignored'; then
 fi
 echo "  Verified: bind-mount took precedence under --read-only rootfs"
 
-echo "[5/5] Checking default envsubst mode (no TAIGA_* env vars)..."
+echo "[5/6] Checking default envsubst mode (no TAIGA_* env vars)..."
 CID_DEF="$(docker run -d -p 0:8080 "$IMAGE_TAG")"
 CONTAINER_IDS+=("$CID_DEF")
 PORT_DEF="$(docker port "$CID_DEF" 8080/tcp | head -n1 | awk -F: '{print $NF}')"
 wait_for_http "$PORT_DEF"
 DEF_BODY="$(curl -sS "http://127.0.0.1:${PORT_DEF}/conf.json")"
-node -e "const d = JSON.parse(process.argv[1]); if (d.api !== '/api/v1/' || d.eventsUrl !== null || d.maxUploadFileSize !== null) process.exit(1);" "$DEF_BODY"
+node -e "const d = JSON.parse(process.argv[1]); if (d.api !== '/api/v1/' || d.eventsUrl !== null || d.legacyUrl !== null || d.maxUploadFileSize !== null) process.exit(1);" "$DEF_BODY"
 echo "  Verified: default envsubst produced valid JSON"
+
+echo "[6/6] Checking upstream taiga-docker env compatibility (TAIGA_URL + TAIGA_WEBSOCKETS_URL + CRLF/slash hygiene)..."
+CR="$(printf '\r')"
+CID_UPSTREAM="$(docker run -d -p 0:8080 \
+  -e TAIGA_URL="https://project.will-will.win///${CR}" \
+  -e TAIGA_WEBSOCKETS_URL="wss://project.will-will.win//${CR}" \
+  -e TAIGA_SUBPATH="/${CR}" \
+  -e TAIGA_LOGIN_FORM_TYPE="LDAP${CR}" \
+  -e TAIGA_LEGACY_URL="https://legacy.example.com${CR}" \
+  "$IMAGE_TAG")"
+CONTAINER_IDS+=("$CID_UPSTREAM")
+PORT_UPSTREAM="$(docker port "$CID_UPSTREAM" 8080/tcp | head -n1 | awk -F: '{print $NF}')"
+wait_for_http "$PORT_UPSTREAM"
+UPSTREAM_BODY="$(curl -sS "http://127.0.0.1:${PORT_UPSTREAM}/conf.json")"
+node -e "const d = JSON.parse(process.argv[1]); if (d.api !== 'https://project.will-will.win/api/v1/' || d.eventsUrl !== 'wss://project.will-will.win/events' || d.loginFormType !== 'ldap' || d.legacyUrl !== 'https://legacy.example.com') process.exit(1);" "$UPSTREAM_BODY"
+echo "  Verified: upstream taiga-docker TAIGA_URL / TAIGA_WEBSOCKETS_URL / TAIGA_LEGACY_URL / CRLF rendered cleanly"
 
 echo "ALL CONTAINER INTEGRATION CHECKS PASSED"

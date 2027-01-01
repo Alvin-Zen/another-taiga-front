@@ -10,6 +10,7 @@ export const TaigaAuthResponseSchema = z.object({
   full_name_display: z.string().optional(),
   email: z.string().optional(),
   photo: z.string().nullable().optional(),
+  lang: z.string().optional(),
   auth_token: z.string().min(1),
   refresh: z.string().nullable().optional(),
 });
@@ -52,7 +53,7 @@ export function deriveLegacyOrigin(api: string): string {
  * Returns enabled OAuth providers based strictly on `/conf.json` flags.
  */
 export function getEnabledOAuthProviders(config: RuntimeConfig): OAuthProviderDescriptor[] {
-  const legacyOrigin = deriveLegacyOrigin(config.api);
+  const legacyOrigin = config.legacyUrl?.trim().replace(/\/+$/, '') || deriveLegacyOrigin(config.api);
   const providers: OAuthProviderDescriptor[] = [];
 
   if (config.enableGithubAuth || config.contribPlugins.some((p) => p.toLowerCase().includes('github'))) {
@@ -106,6 +107,7 @@ export async function loginWithTaiga(
       fullName: parsed.full_name_display ?? parsed.full_name ?? parsed.username,
       email: parsed.email,
       photo: parsed.photo ?? null,
+      lang: parsed.lang,
     };
 
     return {
@@ -117,7 +119,13 @@ export async function loginWithTaiga(
     if (error instanceof HTTPError) {
       let detail = `Authentication failed (HTTP ${error.response.status}).`;
       try {
-        const payload = (await error.response.json()) as { _error_message?: string };
+        const payload = (
+          error.data !== undefined
+            ? error.data
+            : !error.response.bodyUsed
+              ? await error.response.json()
+              : null
+        ) as { _error_message?: string } | null;
         if (payload && typeof payload._error_message === 'string' && payload._error_message.trim()) {
           detail = payload._error_message;
         }

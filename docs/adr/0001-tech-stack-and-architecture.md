@@ -61,6 +61,7 @@ The container supports both legacy `taiga-docker` bind-mounts and modern 12-fact
     < "$TEMPLATE_PATH" > "$CONF_PATH"
   ```
   - Rootless execution: the container runs as UID `101` (`nginx`) with `conf.json` written to a writable `emptyDir` / container layer path only when not bind-mounted read-only. In Kubernetes/Docker read-only rootfs mode, operators mount `/usr/share/nginx/html/conf.json:ro` directly or mount an init-generated `ConfigMap`.
+  - Upstream `taiga-docker` zero-config env fallback (`v0.2.0`): when `TAIGA_API_URL` / `TAIGA_EVENTS_URL` are omitted, `30-taiga-conf-envsubst.sh` automatically derives `"${TAIGA_URL}${TAIGA_SUBPATH}/api/v1/"` and `"${TAIGA_WEBSOCKETS_URL}${TAIGA_SUBPATH}/events"` from standard `taiga-docker` compose variables, and supports optional `TAIGA_LEGACY_URL` (`conf.json.legacyUrl`) so `"Open in Legacy Taiga"` can target a secondary legacy frontend origin after primary domain cutover.
 
 #### 2. Strict Nginx Routing Guard for `/conf.json`
 Without an exact-match location rule, a missing `conf.json` silently falls through to `try_files $uri /index.html` and returns HTTP `200 OK` with HTML instead of JSON—causing opaque boot crashes. Our Nginx config enforces:

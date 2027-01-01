@@ -8,6 +8,7 @@ import {
 } from './app';
 import type { RuntimeConfig } from './config/runtimeConfig';
 import { AuthProvider } from './features/auth';
+import { WorkspaceRuntimeProvider } from './features/workspace';
 import './styles/base.css';
 
 export interface AppProps {
@@ -37,11 +38,13 @@ export function App({ config, history }: AppProps) {
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider apiBaseUrl={config.api}>
-        <PreferencesProvider>
-          <ActiveStoryTargetProvider>
-            <RouterProvider router={router} />
-          </ActiveStoryTargetProvider>
-        </PreferencesProvider>
+        <WorkspaceRuntimeProvider config={config}>
+          <PreferencesProvider>
+            <ActiveStoryTargetProvider>
+              <RouterProvider router={router} />
+            </ActiveStoryTargetProvider>
+          </PreferencesProvider>
+        </WorkspaceRuntimeProvider>
       </AuthProvider>
     </QueryClientProvider>
   );

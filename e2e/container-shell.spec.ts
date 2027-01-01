@@ -144,11 +144,13 @@ test.describe('Real rootless nginx:alpine container & AppShell E2E', () => {
       const legacyHref = await page.locator('.shell-legacy-link').getAttribute('href');
       expect(legacyHref).toContain('/project/demo-project/kanban');
 
-      // Desktop Push-Aside resizable PeekDock (?peek=us-42)
+      // Desktop Push-Aside resizable PeekDock (?peek=us-42) + real KanbanBoard + real StoryDetailPanel
+      await expect(page.getByText('Zero-rebuild /conf.json container runtime contract').first()).toBeVisible();
       await page.goto(`${container.baseUrl}/project/demo-project/kanban?peek=us-42`);
       const dock = page.locator('.peek-dock');
       await expect(dock).toBeVisible();
       await expect(dock).not.toHaveAttribute('data-overlay', 'true');
+      await expect(dock.getByText('Zero-rebuild /conf.json container runtime contract')).toBeVisible();
 
       const mainBox = await page.locator('.shell-main').boundingBox();
       const dockBox = await dock.boundingBox();

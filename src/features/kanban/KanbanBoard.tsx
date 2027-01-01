@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { monitorForElements } from '@atlaskit/pragmatic-drag-and-drop/element/adapter';
 import { AlertTriangle, ChevronDown, ChevronRight } from 'lucide-react';
+import { isInsideModalOrMenuRole } from '../command-palette/activeStoryTarget';
 import { KanbanCell } from './KanbanCell';
 import { KanbanIcon } from './KanbanIcon';
 import { QuickEditPopover } from './QuickEditPopover';
@@ -234,13 +235,7 @@ export function KanbanBoard({
   const storiesSnapshotRef = useRef<KanbanUserStory[]>([...initialStories]);
   const quickPatchEpochRef = useRef<Map<number, number>>(new Map());
   const nextQuickPatchEpochRef = useRef(0);
-
-  useEffect(() => {
-    const next = [...initialStories];
-    storiesRef.current = next;
-    storiesSnapshotRef.current = next;
-    setStories(next);
-  }, [initialStories]);
+  const quickPatchesInFlightRef = useRef(0);
 
   const [collapsedKeys, setCollapsedKeys] = useState<Set<string>>(
     () => new Set(defaultCollapsedSwimlanes)
@@ -310,13 +305,23 @@ export function KanbanBoard({
     [announce, onStoriesChange]
   );
 
-  const { enqueue } = useKanbanOrderQueue({
+  const { enqueue, hasPendingActivity } = useKanbanOrderQueue({
     projectId,
     debounceMs,
     onBulkUpdateOrder,
     onCommit: handleCommit,
     onRollback: handleRollback,
   });
+
+  useEffect(() => {
+    if (hasPendingActivity() || quickPatchesInFlightRef.current > 0) {
+      return;
+    }
+    const next = [...initialStories];
+    storiesRef.current = next;
+    storiesSnapshotRef.current = next;
+    setStories(next);
+  }, [hasPendingActivity, initialStories]);
 
   const sortedStatuses = useMemo(
     () => [...statuses].sort((a, b) => a.order - b.order || a.id - b.id),
@@ -505,6 +510,7 @@ export function KanbanBoard({
         return;
       }
 
+      quickPatchesInFlightRef.current += 1;
       void Promise.resolve(result)
         .then(() => {
           storiesSnapshotRef.current = storiesSnapshotRef.current.map((item) =>
@@ -513,6 +519,9 @@ export function KanbanBoard({
         })
         .catch(() => {
           rollbackPatch();
+        })
+        .finally(() => {
+          quickPatchesInFlightRef.current = Math.max(0, quickPatchesInFlightRef.current - 1);
         });
     },
     [epics, onQuickPatch, onStoriesChange, announce]
@@ -541,6 +550,7 @@ export function KanbanBoard({
   // Global keyboard handler with 100% input-mode silent bypass (DESIGN.md §6)
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.isComposing || event.defaultPrevented) return;
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       if (isEditableEventTarget(event.target) || isEditableEventTarget(document.activeElement)) {
         return;
@@ -554,8 +564,14 @@ export function KanbanBoard({
         return;
       }
 
+      if (isInsideModalOrMenuRole(event.target)) {
+        return;
+      }
+
+      const isPeekOpen = activePeekRef !== null && activePeekRef !== undefined;
+
       if (key === 'j' || key === 'k') {
-        if (pickerState.open || visibleStoryRefs.length === 0) return;
+        if (isPeekOpen || pickerState.open || visibleStoryRefs.length === 0) return;
         event.preventDefault();
         const currentRef = activeStoryRef;
         const currentIndex =
@@ -612,6 +628,7 @@ export function KanbanBoard({
       }
 
       if (event.key === ' ' && activeStoryRef !== null) {
+        if (isPeekOpen) return;
         // Avoid interfering if a button/menuitem owns focus directly
         const targetEl = event.target instanceof Element ? event.target : null;
         if (targetEl?.closest('button, [role="menuitem"]')) {
@@ -625,6 +642,7 @@ export function KanbanBoard({
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [
+    activePeekRef,
     activeStoryRef,
     visibleStoryRefs,
     storiesByRef,

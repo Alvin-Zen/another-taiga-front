@@ -21,6 +21,9 @@ export const MOCK_PROJECT_SUMMARY = {
   name: MOCK_PROJECT_NAME,
   description: 'Protocol-simulated Taiga 6 workspace for E2E verification.',
   is_private: false,
+  is_kanban_activated: true,
+  is_backlog_activated: true,
+  is_epics_activated: true,
   i_am_member: true,
   i_am_admin: true,
   i_am_owner: false,
@@ -31,6 +34,9 @@ export const MOCK_PROJECT_DETAIL = {
   slug: MOCK_PROJECT_SLUG,
   name: MOCK_PROJECT_NAME,
   description: 'Protocol-simulated Taiga 6 workspace for E2E verification.',
+  is_kanban_activated: true,
+  is_backlog_activated: true,
+  is_epics_activated: true,
   members: [
     { id: 7, username: 'alice', full_name: 'Alice Chen', full_name_display: 'Alice Chen', photo: null },
     { id: 8, username: 'bob', full_name: 'Bob Patel', full_name_display: 'Bob Patel', photo: null },
@@ -54,6 +60,14 @@ export const MOCK_PROJECT_DETAIL = {
     { id: 103, name: 'In Progress', slug: 'in-progress', color: '#f59e0b', order: 3, is_closed: false, wip_limit: 2 },
     { id: 104, name: 'Done', slug: 'done', color: '#10b981', order: 4, is_closed: true, wip_limit: null },
   ],
+  epic_statuses: [
+    { id: 501, name: 'In Progress', slug: 'in-progress', color: '#6366f1', order: 1, is_closed: false },
+    { id: 502, name: 'Done', slug: 'done', color: '#10b981', order: 2, is_closed: true },
+  ],
+  task_statuses: [
+    { id: 601, name: 'New', slug: 'new', order: 1, is_closed: false },
+    { id: 602, name: 'Closed', slug: 'closed', order: 2, is_closed: true },
+  ],
   swimlanes: [
     { id: 201, name: 'Platform Core', order: 1 },
     { id: 202, name: 'Design System', order: 2 },
@@ -64,29 +78,117 @@ export const MOCK_PROJECT_DETAIL = {
   ],
 };
 
+export const MOCK_STORIES = [
+  {
+    id: 4201,
+    ref: 42,
+    project: MOCK_PROJECT_ID,
+    subject: 'Zero-rebuild /conf.json container runtime contract',
+    description: '### Runtime Contract\n- Bind-mount `:ro`\n- `TAIGA_*` `envsubst`',
+    status: 103,
+    swimlane: 201,
+    milestone: 301,
+    kanban_order: 1,
+    backlog_order: 10,
+    sprint_order: 10,
+    assigned_to: 7,
+    points: { '1': 13, '2': 12 },
+    total_points: 5,
+    epics: [{ id: 401, ref: 1, subject: 'Drop-in Shell', color: '#6366f1' }],
+    tags: [['container', null]],
+    is_blocked: false,
+    blocked_note: '',
+    version: 3,
+  },
+  {
+    id: 4202,
+    ref: 43,
+    project: MOCK_PROJECT_ID,
+    subject: 'Push-Aside resizable Peek Dock & URL filter sync',
+    description: 'Maintains 2D Kanban rightmost column visibility on desktop.',
+    status: 102,
+    swimlane: 202,
+    milestone: null,
+    kanban_order: 1,
+    backlog_order: 20,
+    sprint_order: 20,
+    assigned_to: 8,
+    points: { '1': 14 },
+    total_points: 5,
+    epics: [{ id: 402, ref: 2, subject: 'Realtime Sync', color: '#0ea5e9' }],
+    tags: [],
+    is_blocked: false,
+    blocked_note: '',
+    version: 1,
+  },
+];
+
+export const MOCK_MILESTONES = [
+  {
+    id: 301,
+    name: 'Sprint 14',
+    slug: 'sprint-14',
+    estimated_start: '2027-01-01',
+    estimated_finish: '2027-01-14',
+    closed: false,
+    order: 1,
+  },
+  {
+    id: 302,
+    name: 'Sprint 15',
+    slug: 'sprint-15',
+    estimated_start: '2027-01-15',
+    estimated_finish: '2027-01-28',
+    closed: false,
+    order: 2,
+  },
+];
+
+export const MOCK_EPICS = [
+  {
+    id: 401,
+    ref: 1,
+    subject: 'Drop-in Shell',
+    color: '#6366f1',
+    status: 501,
+    assigned_to: 7,
+    project: MOCK_PROJECT_ID,
+    version: 2,
+  },
+  {
+    id: 402,
+    ref: 2,
+    subject: 'Realtime Sync',
+    color: '#0ea5e9',
+    status: 501,
+    assigned_to: 8,
+    project: MOCK_PROJECT_ID,
+    version: 1,
+  },
+];
+
 export const MOCK_FILTERS_DATA = {
   statuses: [
-    { id: 101, name: 'New', color: '#64748b', count: 2 },
-    { id: 102, name: 'Ready', color: '#3b82f6', count: 3 },
-    { id: 103, name: 'In Progress', color: '#f59e0b', count: 2 },
+    { id: 101, name: 'New', color: '#64748b', count: 0 },
+    { id: 102, name: 'Ready', color: '#3b82f6', count: 1 },
+    { id: 103, name: 'In Progress', color: '#f59e0b', count: 1 },
   ],
   assigned_to: [
-    { id: 7, full_name: 'Alice Chen', username: 'alice', count: 4 },
-    { id: 8, full_name: 'Bob Patel', username: 'bob', count: 2 },
-    { id: null, full_name: 'Unassigned', username: 'unassigned', count: 1 },
+    { id: 7, full_name: 'Alice Chen', username: 'alice', count: 1 },
+    { id: 8, full_name: 'Bob Patel', username: 'bob', count: 1 },
+    { id: null, full_name: 'Unassigned', username: 'unassigned', count: 0 },
   ],
   epics: [
-    { id: 401, ref: 1, subject: 'Drop-in Shell', color: '#6366f1', count: 3 },
-    { id: 402, ref: 2, subject: 'Realtime Sync', color: '#0ea5e9', count: 2 },
+    { id: 401, ref: 1, subject: 'Drop-in Shell', color: '#6366f1', count: 1 },
+    { id: 402, ref: 2, subject: 'Realtime Sync', color: '#0ea5e9', count: 1 },
   ],
   milestones: [
-    { id: 301, name: 'Sprint 14', count: 4 },
-    { id: 302, name: 'Sprint 15', count: 1 },
+    { id: 301, name: 'Sprint 14', count: 1 },
+    { id: 302, name: 'Sprint 15', count: 0 },
   ],
   swimlanes: [
-    { id: 201, name: 'Platform Core', count: 4 },
-    { id: 202, name: 'Design System', count: 2 },
-    { id: null, name: 'Unassigned', count: 1 },
+    { id: 201, name: 'Platform Core', count: 1 },
+    { id: 202, name: 'Design System', count: 1 },
   ],
 };
 
@@ -128,6 +230,11 @@ export async function installTaigaShellMocks(page: Page): Promise<void> {
       return;
     }
 
+    if (pathname.endsWith('/users/me') && method === 'GET') {
+      await fulfillJson(route, MOCK_AUTH_RESPONSE);
+      return;
+    }
+
     if (pathname.endsWith('/projects') && method === 'GET') {
       await fulfillJson(route, [MOCK_PROJECT_SUMMARY]);
       return;
@@ -143,13 +250,50 @@ export async function installTaigaShellMocks(page: Page): Promise<void> {
       return;
     }
 
+    if (pathname.endsWith('/userstories/by_ref') && method === 'GET') {
+      const refParam = Number.parseInt(url.searchParams.get('ref') ?? '42', 10);
+      const found = MOCK_STORIES.find((s) => s.ref === refParam) ?? MOCK_STORIES[0];
+      await fulfillJson(route, found);
+      return;
+    }
+
     if (pathname.endsWith('/userstories') && method === 'GET') {
-      await fulfillJson(route, [], 200, {
+      await fulfillJson(route, MOCK_STORIES, 200, {
         'x-paginated': 'true',
         'x-paginated-by': '30',
-        'x-pagination-count': '0',
+        'x-pagination-count': String(MOCK_STORIES.length),
         'x-pagination-current': '1',
       });
+      return;
+    }
+
+    if (pathname.endsWith('/milestones') && method === 'GET') {
+      await fulfillJson(route, MOCK_MILESTONES, 200, {
+        'x-paginated': 'true',
+        'x-paginated-by': '30',
+        'x-pagination-count': String(MOCK_MILESTONES.length),
+        'x-pagination-current': '1',
+      });
+      return;
+    }
+
+    if (pathname.endsWith('/epics') && method === 'GET') {
+      await fulfillJson(route, MOCK_EPICS, 200, {
+        'x-paginated': 'true',
+        'x-paginated-by': '30',
+        'x-pagination-count': String(MOCK_EPICS.length),
+        'x-pagination-current': '1',
+      });
+      return;
+    }
+
+    if (
+      (pathname.endsWith('/tasks') ||
+        pathname.endsWith('/userstories/attachments') ||
+        pathname.includes('/history/userstory/')) &&
+      method === 'GET'
+    ) {
+      await fulfillJson(route, []);
       return;
     }
 

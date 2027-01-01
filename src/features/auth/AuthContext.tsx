@@ -2,7 +2,9 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -11,6 +13,7 @@ import {
   clearStoredAuth,
   readStoredAuth,
   saveStoredAuth,
+  type AuthUser,
   type StoredAuthSession,
 } from './authStorage';
 
@@ -21,6 +24,10 @@ export interface AuthContextValue {
   error: string | null;
   login: (credentials: LoginCredentials) => Promise<StoredAuthSession>;
   logout: () => void;
+  updateTokens: (tokens: { auth_token: string; refresh?: string | null }) => void;
+  updateUser: (user: AuthUser) => void;
+  getLatestAuthToken: () => string | null;
+  getLatestRefreshToken: () => string | null;
   clearError: () => void;
 }
 
@@ -42,8 +49,13 @@ export function AuthProvider({
   const [session, setSession] = useState<StoredAuthSession | null>(() =>
     initialSession !== undefined ? initialSession : readStoredAuth()
   );
+  const sessionRef = useRef<StoredAuthSession | null>(session);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    sessionRef.current = session;
+  }, [session]);
 
   const login = useCallback(
     async (credentials: LoginCredentials): Promise<StoredAuthSession> => {
@@ -53,6 +65,7 @@ export function AuthProvider({
         const nextSession = loginFn
           ? await loginFn(credentials)
           : await loginWithTaiga(apiBaseUrl, credentials);
+        sessionRef.current = nextSession;
         saveStoredAuth(nextSession);
         setSession(nextSession);
         return nextSession;
@@ -68,10 +81,41 @@ export function AuthProvider({
   );
 
   const logout = useCallback(() => {
+    sessionRef.current = null;
     clearStoredAuth();
     setSession(null);
     setError(null);
   }, []);
+
+  const updateTokens = useCallback(
+    (tokens: { auth_token: string; refresh?: string | null }) => {
+      setSession((prev) => {
+        const base = prev ?? sessionRef.current;
+        const next: StoredAuthSession = {
+          authToken: tokens.auth_token,
+          refreshToken: tokens.refresh ?? base?.refreshToken ?? null,
+          user: base?.user ?? null,
+        };
+        sessionRef.current = next;
+        saveStoredAuth(next);
+        return next;
+      });
+    },
+    []
+  );
+
+  const updateUser = useCallback((user: AuthUser) => {
+    setSession((prev) => {
+      if (!prev) return prev;
+      const next: StoredAuthSession = { ...prev, user };
+      sessionRef.current = next;
+      saveStoredAuth(next);
+      return next;
+    });
+  }, []);
+
+  const getLatestAuthToken = useCallback(() => sessionRef.current?.authToken ?? null, []);
+  const getLatestRefreshToken = useCallback(() => sessionRef.current?.refreshToken ?? null, []);
 
   const clearError = useCallback(() => {
     setError(null);
@@ -85,9 +129,24 @@ export function AuthProvider({
       error,
       login,
       logout,
+      updateTokens,
+      updateUser,
+      getLatestAuthToken,
+      getLatestRefreshToken,
       clearError,
     }),
-    [session, isSubmitting, error, login, logout, clearError]
+    [
+      session,
+      isSubmitting,
+      error,
+      login,
+      logout,
+      updateTokens,
+      updateUser,
+      getLatestAuthToken,
+      getLatestRefreshToken,
+      clearError,
+    ]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
