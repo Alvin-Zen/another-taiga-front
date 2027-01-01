@@ -30,6 +30,7 @@ import {
   InlineFilterBar,
   parseLoginSearch,
   parsePeekStoryRef,
+  parsePeekTarget,
   parseWorkspaceSearch,
   sanitizeNextPath,
   useFiltersData,
@@ -42,6 +43,7 @@ import {
   ConnectedBacklogView,
   ConnectedEpicsView,
   ConnectedKanbanView,
+  ConnectedPeekEpicContent,
   ConnectedPeekStoryContent,
   ConnectedStoryDetailView,
   fetchProjectMilestones,
@@ -177,7 +179,7 @@ export function createAppRouter({ config, history }: AppRouterDeps) {
       enabled: Boolean(
         session?.authToken &&
           projectId &&
-          (activeView === 'kanban' || activeView === 'backlog' || activeView === 'epics')
+          (activeView === 'kanban' || activeView === 'backlog')
       ),
       apiClient,
     });
@@ -228,7 +230,7 @@ export function createAppRouter({ config, history }: AppRouterDeps) {
     });
 
     const legacyUrl = buildLegacyTaigaUrl(config.api, currentPathWithSearch, config.legacyUrl);
-    const peekRef = parsePeekStoryRef(search.peek);
+    const peekTarget = parsePeekTarget(search.peek);
 
     const handleSelectProject = useCallback(
       (nextSlug: string) => {
@@ -327,7 +329,7 @@ export function createAppRouter({ config, history }: AppRouterDeps) {
       enabled: Boolean(projectSlug),
       isPaletteOpen: paletteOpen,
       isHelpOpen: shortcutsHelpOpen,
-      isPeekOpen: peekRef !== null,
+      isPeekOpen: peekTarget !== null,
       onTogglePalette: handleTogglePalette,
       onToggleHelp: handleToggleHelp,
       onCreateStory: canShellCreateStory ? handleOpenCreateStory : undefined,
@@ -410,7 +412,7 @@ export function createAppRouter({ config, history }: AppRouterDeps) {
           onNavigateView={handleNavigateView}
           onLogout={session ? handleLogout : undefined}
           filterSlot={
-            activeView === 'kanban' || activeView === 'backlog' || activeView === 'epics' ? (
+            activeView === 'kanban' || activeView === 'backlog' ? (
               <InlineFilterBar
                 locale={locale}
                 search={search}
@@ -450,33 +452,63 @@ export function createAppRouter({ config, history }: AppRouterDeps) {
             ) : undefined
           }
           peekSlot={
-            projectSlug && peekRef !== null ? (
-              <PeekDock
-                projectSlug={projectSlug}
-                peekRef={peekRef}
-                legacyUrl={buildLegacyTaigaUrl(
-                  config.api,
-                  `/project/${projectSlug}/us/${peekRef}`,
-                  config.legacyUrl
-                )}
-                locale={locale}
-                visibleStoryRefs={visibleStoryRefs}
-                onNavigatePeek={handleNavigatePeek}
-                onPromoteToFullPage={handlePromotePeekToFullPage}
-                onClose={handleClosePeek}
-              >
-                <ConnectedPeekStoryContent
-                  config={config}
-                  locale={locale}
-                  peekRef={peekRef}
-                  projectMeta={projectQuery.data}
+            projectSlug && peekTarget !== null ? (
+              peekTarget.kind === 'epic' ? (
+                <PeekDock
+                  projectSlug={projectSlug}
+                  peekRef={peekTarget.ref}
+                  peekKind="epic"
                   legacyUrl={buildLegacyTaigaUrl(
                     config.api,
-                    `/project/${projectSlug}/us/${peekRef}`,
+                    `/project/${projectSlug}/epic/${peekTarget.ref}`,
                     config.legacyUrl
                   )}
-                />
-              </PeekDock>
+                  locale={locale}
+                  onClose={handleClosePeek}
+                >
+                  <ConnectedPeekEpicContent
+                    config={config}
+                    locale={locale}
+                    languageTag={effectiveLanguage}
+                    peekRef={peekTarget.ref}
+                    projectMeta={projectQuery.data}
+                    legacyUrl={buildLegacyTaigaUrl(
+                      config.api,
+                      `/project/${projectSlug}/epic/${peekTarget.ref}`,
+                      config.legacyUrl
+                    )}
+                    onInspectStory={(storyRef) => handleNavigatePeek(storyRef)}
+                  />
+                </PeekDock>
+              ) : (
+                <PeekDock
+                  projectSlug={projectSlug}
+                  peekRef={peekTarget.ref}
+                  peekKind="us"
+                  legacyUrl={buildLegacyTaigaUrl(
+                    config.api,
+                    `/project/${projectSlug}/us/${peekTarget.ref}`,
+                    config.legacyUrl
+                  )}
+                  locale={locale}
+                  visibleStoryRefs={visibleStoryRefs}
+                  onNavigatePeek={handleNavigatePeek}
+                  onPromoteToFullPage={handlePromotePeekToFullPage}
+                  onClose={handleClosePeek}
+                >
+                  <ConnectedPeekStoryContent
+                    config={config}
+                    locale={locale}
+                    peekRef={peekTarget.ref}
+                    projectMeta={projectQuery.data}
+                    legacyUrl={buildLegacyTaigaUrl(
+                      config.api,
+                      `/project/${projectSlug}/us/${peekTarget.ref}`,
+                      config.legacyUrl
+                    )}
+                  />
+                </PeekDock>
+              )
             ) : undefined
           }
         >
@@ -834,7 +866,8 @@ export function createAppRouter({ config, history }: AppRouterDeps) {
         `/project/${projectSlug}/epics`,
         config.legacyUrl
       );
-      const peekRef = parsePeekStoryRef(search.peek);
+      const peekTarget = parsePeekTarget(search.peek);
+      const peekRef = peekTarget?.ref ?? null;
       useDocumentTitle(`${t(locale, 'viewEpics')} · ${projectSlug} · ${t(locale, 'brandName')}`);
 
       const handleTogglePeek = useCallback(
@@ -843,6 +876,19 @@ export function createAppRouter({ config, history }: AppRouterDeps) {
             search: (prev: WorkspaceSearch) => ({
               ...prev,
               peek: parsePeekStoryRef(prev.peek) === storyRef ? undefined : `us-${storyRef}`,
+            }),
+            replace: true,
+          } as never);
+        },
+        [navigate]
+      );
+
+      const handlePeekChange = useCallback(
+        (peek: string | null) => {
+          void navigate({
+            search: (prev: WorkspaceSearch) => ({
+              ...prev,
+              peek: peek ?? undefined,
             }),
             replace: true,
           } as never);
@@ -867,6 +913,7 @@ export function createAppRouter({ config, history }: AppRouterDeps) {
             legacyUrl={legacyUrl}
             activePeekRef={peekRef}
             onTogglePeek={handleTogglePeek}
+            onPeekChange={handlePeekChange}
           />
         </ProjectShellLayout>
       );

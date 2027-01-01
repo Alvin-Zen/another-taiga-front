@@ -376,5 +376,36 @@ describe('workspace production integration & Taiga 6 wire adapters', () => {
     await waitFor(() => {
       expect(screen.getByText('Phase 0 Foundation')).toBeInTheDocument();
     });
+
+    // User story topbar filter bar should be hidden on /epics; epic-level filter stays visible
+    expect(screen.queryByPlaceholderText('筛选用户故事…')).not.toBeInTheDocument();
+    expect(screen.getByPlaceholderText('按 #编号 或标题筛选')).toBeInTheDocument();
+
+    // Clicking the epic title button labeled "打开 ... 的预览侧栏" opens the Epic Peek Dock and syncs ?peek=epic-1
+    fireEvent.click(
+      screen.getByRole('button', { name: '打开 #1 Phase 0 Foundation 的预览侧栏' })
+    );
+    await waitFor(() => {
+      expect(history.location.search).toContain('peek=epic-1');
+      expect(
+        screen.getByRole('complementary', { name: '侧边预览窗格 史诗 #1' })
+      ).toBeInTheDocument();
+    });
+
+    // Clicking the related user story inside Epic Peek Dock switches to story peek ?peek=us-4
+    const epicDock = screen.getByRole('complementary', { name: '侧边预览窗格 史诗 #1' });
+    fireEvent.click(epicDock.querySelector('button[aria-label="预览故事 #4"]')!);
+    await waitFor(() => {
+      expect(history.location.search).toContain('peek=us-4');
+      expect(screen.getByRole('complementary', { name: '侧边预览窗格 #4' })).toBeInTheDocument();
+    });
+
+    // Pressing Escape closes the Peek Dock and clears ?peek=
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('complementary', { name: '侧边预览窗格 #4' })
+      ).not.toBeInTheDocument();
+    });
   });
 });
