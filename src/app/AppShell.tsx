@@ -300,6 +300,8 @@ export function AppShell({
                 target="_blank"
                 rel="noopener noreferrer"
                 className="shell-legacy-link"
+                aria-label={t(locale, 'openLegacyTaiga')}
+                title={t(locale, 'openLegacyTaiga')}
               >
                 <span className="shell-legacy-label">{t(locale, 'openLegacyTaiga')}</span>
                 <Icon icon={ExternalLink} size={13} textWeight={500} directional />

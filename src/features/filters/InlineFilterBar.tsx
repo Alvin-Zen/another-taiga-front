@@ -211,11 +211,10 @@ export function InlineFilterBar({
         {search.q && (
           <button
             type="button"
-            className="ui-btn"
-            data-variant="ghost"
-            data-size="sm"
+            className="filters-search-clear"
             onClick={() => onChangeSearch({ q: undefined })}
             aria-label={isZh ? '清空搜索' : 'Clear search'}
+            title={isZh ? '清空搜索' : 'Clear search'}
           >
             <Icon icon={X} size={12} textWeight={500} />
           </button>

@@ -8,7 +8,7 @@
   min-width: 0;
   max-width: 100%;
   flex: 1 1 auto;
-  justify-content: center;
+  justify-content: safe center;
 }
 
 .filters-search-box {
@@ -17,9 +17,9 @@
   gap: var(--space-1);
   height: var(--control-h);
   min-height: var(--control-h);
-  max-width: 240px;
-  min-width: 120px;
-  flex: 1 1 180px;
+  max-width: 220px;
+  min-width: 100px;
+  flex: 1 1 140px;
   padding-inline: var(--space-2);
   border-radius: var(--radius-control);
   border: 1px solid transparent;
@@ -42,6 +42,17 @@
   font-family: inherit;
   font-size: 1rem;
   padding-block: 2px;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+/* Hide native search cancel/decoration icons so only the custom clear button renders */
+.filters-search-input::-webkit-search-decoration,
+.filters-search-input::-webkit-search-cancel-button,
+.filters-search-input::-webkit-search-results-button,
+.filters-search-input::-webkit-search-results-decoration {
+  display: none;
+  -webkit-appearance: none;
 }
 
 @media (min-width: 640px) {
@@ -54,14 +65,50 @@
   outline: none;
 }
 
+.filters-search-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control-sm);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition-property: background-color, color;
+  transition-duration: var(--duration-hover);
+  transition-timing-function: var(--ease-out);
+}
+
+.filters-search-clear:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+@media (hover: hover) {
+  .filters-search-clear:hover {
+    background-color: var(--surface-hover);
+    color: var(--text-primary);
+  }
+}
+
 .filters-capsules {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  flex-shrink: 1;
+  flex: 0 0 auto;
   min-width: 0;
   overflow-x: auto;
   scrollbar-width: none;
+}
+
+@media (max-width: 1180px) {
+  .filters-capsules {
+    flex: 0 1 auto;
+  }
 }
 
 .filters-capsules::-webkit-scrollbar {
@@ -245,6 +292,17 @@
   flex-shrink: 0;
 }
 
+@media (max-width: 1440px) {
+  .filters-bar {
+    gap: var(--space-1);
+  }
+
+  .filters-capsule-btn {
+    padding-inline: 6px;
+    gap: 3px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .filters-popover-content {
     transition-property: opacity;
@@ -253,7 +311,8 @@
   }
 
   .filters-capsule-btn,
-  .filters-option-btn {
+  .filters-option-btn,
+  .filters-search-clear {
     transition-duration: var(--duration-instant);
   }
 }
