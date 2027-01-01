@@ -219,7 +219,13 @@
   box-shadow: var(--bl-shadow-border);
   background-color: var(--bl-surface-card);
   color: var(--bl-text-primary);
-  font-size: 0.8125rem;
+  font-size: 1rem;
+}
+
+@media (min-width: 640px) {
+  .backlog-search-input {
+    font-size: 0.8125rem;
+  }
 }
 
 .backlog-search-input:focus-visible {
@@ -256,7 +262,13 @@
   box-shadow: var(--bl-shadow-border);
   background-color: var(--bl-surface-card);
   color: var(--bl-text-primary);
-  font-size: 0.8125rem;
+  font-size: 1rem;
+}
+
+@media (min-width: 640px) {
+  .backlog-select {
+    font-size: 0.8125rem;
+  }
 }
 
 .backlog-select:focus-visible {
@@ -546,6 +558,21 @@
 
 .backlog-row-menu-item[data-highlighted] {
   background-color: var(--bl-surface-selected);
+  outline: 2px solid var(--bl-focus-ring);
+  outline-offset: -2px;
+}
+
+.backlog-row-menu-item:focus-visible {
+  outline: 2px solid var(--bl-focus-ring);
+  outline-offset: -2px;
+}
+
+@media (forced-colors: active) {
+  .backlog-row-menu-item[data-highlighted],
+  .backlog-row-menu-item:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
 }
 
 .backlog-row-menu-item[data-disabled] {
@@ -914,8 +941,15 @@
   box-shadow: var(--bl-shadow-border);
   background-color: var(--bl-surface-card);
   color: var(--bl-text-primary);
-  font-size: 0.875rem;
+  font-size: 1rem;
   font-family: inherit;
+}
+
+@media (min-width: 640px) {
+  .backlog-input,
+  .backlog-textarea {
+    font-size: 0.875rem;
+  }
 }
 
 .backlog-textarea {

@@ -183,7 +183,8 @@ describe('kanban.css — bidirectional sticky, 36px collapsed bar, craft rules',
     expect(css).toContain('@media (hover: hover)');
     expect(css).toContain('@media (max-width: 640px)');
     expect(css).toContain('@container (max-width: 640px)');
-    expect(css).toContain('@keyframes kanban-popover-out');
+    expect(css).toContain('transition-property: opacity, transform;');
+    expect(css).toContain('transition-duration: 150ms;');
     expect(css).toContain('@media (prefers-reduced-motion: reduce)');
     expect(css).toContain('border: 1px solid transparent');
     expect(css).not.toMatch(/transition(?:-property)?\s*:\s*all\b/);

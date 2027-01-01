@@ -219,8 +219,14 @@
   background: transparent;
   color: var(--text-primary);
   font-family: inherit;
-  font-size: var(--text-xs);
+  font-size: 1rem;
   padding-block: 4px;
+}
+
+@media (min-width: 640px) {
+  .shell-filter-input {
+    font-size: var(--text-xs);
+  }
 }
 
 .shell-filter-input:focus-visible {
@@ -432,44 +438,6 @@
   align-items: center;
   gap: var(--space-2);
   padding-block-start: var(--space-2);
-}
-
-.shell-peek-stub {
-  display: flex;
-  flex-direction: column;
-  width: min(480px, 45%);
-  min-width: 320px;
-  flex-shrink: 0;
-  background-color: var(--surface-panel);
-  border-inline-start: 1px solid var(--border-hairline);
-  overflow: hidden;
-}
-
-.shell-peek-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  height: var(--topbar-h);
-  flex-shrink: 0;
-  padding-inline: var(--space-3);
-  border-block-end: 1px solid var(--border-hairline);
-}
-
-.shell-peek-title {
-  font-size: var(--text-sm);
-  font-weight: 600;
-  color: var(--text-primary);
-}
-
-.shell-peek-body {
-  flex: 1 1 0%;
-  min-height: 0;
-  padding: var(--space-4);
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-3);
 }
 
 /* Responsive compactness */

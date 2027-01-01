@@ -40,8 +40,14 @@
   background: transparent;
   color: var(--text-primary);
   font-family: inherit;
-  font-size: var(--text-xs);
+  font-size: 1rem;
   padding-block: 2px;
+}
+
+@media (min-width: 640px) {
+  .filters-search-input {
+    font-size: var(--text-xs);
+  }
 }
 
 .filters-search-input:focus-visible {
