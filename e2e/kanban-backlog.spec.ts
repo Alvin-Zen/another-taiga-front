@@ -114,4 +114,64 @@ test.describe('2D Kanban & Dual-Pane Backlog E2E', () => {
 
     await page.screenshot({ path: path.join(ARTIFACTS_DIR, '06-backlog-split-capacity.png') });
   });
+
+  test('Portaled Create User Stories & New Sprint dialogs have opaque card surface, shadow border, and styled buttons in light and dark themes (US-#19)', async ({
+    page,
+  }) => {
+    await page.goto('/?view=backlog');
+
+    const assertDialogStyles = async (dialogName: string, submitLabel: string) => {
+      const dialog = page.getByRole('dialog', { name: dialogName });
+      await expect(dialog).toBeVisible();
+      const styles = await dialog.evaluate((el) => {
+        const cs = getComputedStyle(el);
+        const submit = el.querySelector('button[type="submit"]') as HTMLElement | null;
+        const submitCs = submit ? getComputedStyle(submit) : null;
+        return {
+          bg: cs.backgroundColor,
+          shadow: cs.boxShadow,
+          radius: cs.borderRadius,
+          border: cs.borderTopWidth,
+          submitBg: submitCs?.backgroundColor ?? null,
+          submitColor: submitCs?.color ?? null,
+        };
+      });
+      expect(styles.bg, `${dialogName} background must be opaque`).not.toBe('rgba(0, 0, 0, 0)');
+      expect(styles.bg, `${dialogName} background must not be transparent`).not.toBe('transparent');
+      expect(styles.shadow, `${dialogName} must render shadow border`).not.toBe('none');
+      expect(styles.radius, `${dialogName} must have rounded corners`).not.toBe('0px');
+      expect(styles.border).toBe('1px');
+      expect(styles.submitBg, `${submitLabel} button must have solid background`).not.toBe(
+        'rgba(0, 0, 0, 0)'
+      );
+      expect(styles.submitBg).not.toBe('transparent');
+      return dialog;
+    };
+
+    // Light mode — Create User Stories
+    await page.getByRole('button', { name: /New stories/i }).click();
+    await assertDialogStyles('Create User Stories', 'Create story');
+    await page.screenshot({ path: path.join(ARTIFACTS_DIR, 'us19-create-story-light.png') });
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog', { name: 'Create User Stories' })).toHaveCount(0);
+
+    // Light mode — New Sprint
+    await page.getByRole('button', { name: /New sprint/i }).click();
+    await assertDialogStyles('New Sprint', 'Create sprint');
+    await page.screenshot({ path: path.join(ARTIFACTS_DIR, 'us19-new-sprint-light.png') });
+
+    // Dark mode — New Sprint
+    await page.evaluate(() => {
+      document.documentElement.setAttribute('data-theme', 'dark');
+    });
+    await assertDialogStyles('New Sprint', 'Create sprint');
+    await page.screenshot({ path: path.join(ARTIFACTS_DIR, 'us19-new-sprint-dark.png') });
+    await page.keyboard.press('Escape');
+
+    // Dark mode — Create User Stories
+    await page.getByRole('button', { name: /New stories/i }).click();
+    await assertDialogStyles('Create User Stories', 'Create story');
+    await page.screenshot({ path: path.join(ARTIFACTS_DIR, 'us19-create-story-dark.png') });
+    await page.keyboard.press('Escape');
+  });
 });

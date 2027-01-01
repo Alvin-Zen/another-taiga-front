@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
 import type { BacklogMilestone, BacklogStatus } from '../types';
+import '../backlog.css';
 
 export interface StoryCreateDialogProps {
   open: boolean;

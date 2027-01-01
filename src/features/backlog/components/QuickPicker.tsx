@@ -9,6 +9,7 @@ import type {
   BacklogStory,
   StoryPatch,
 } from '../types';
+import '../backlog.css';
 
 interface PickerOption {
   id: string;
