@@ -1,6 +1,7 @@
 export {
   buildLegacyTaigaUrl,
   buildProjectMetadataDictionary,
+  resolveLegacyBaseUrl,
   fetchProjectBySlug,
   fetchProjectsList,
 } from './projectsApi';

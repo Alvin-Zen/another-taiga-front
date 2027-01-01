@@ -208,7 +208,25 @@ describe('AppShell', () => {
     expect(screen.getByTestId('active-anchor')).toHaveTextContent('card-10');
   });
 
-  it('renders Legacy redirect card on deferred routes (/admin/*, /wiki/*, /issues/*)', async () => {
+  it('hides Open in Legacy Taiga link in AppShell when legacyUrl is null', () => {
+    render(
+      <PreferencesProvider>
+        <AppShell
+          locale="en"
+          projectSlug="demo"
+          projectName="Demo Project"
+          activeView="kanban"
+          legacyUrl={null}
+        >
+          <div>Stage</div>
+        </AppShell>
+      </PreferencesProvider>
+    );
+
+    expect(screen.queryByRole('link', { name: /Open in Legacy Taiga/i })).not.toBeInTheDocument();
+  });
+
+  it('renders unconfigured Legacy card on deferred routes when legacyUrl is null', async () => {
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false } },
     });
@@ -230,9 +248,51 @@ describe('AppShell', () => {
     );
 
     await waitFor(() => {
+      expect(screen.getByText('Module unavailable on this instance')).toBeInTheDocument();
+    });
+    expect(screen.getByText('/project/demo/admin/members')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Open in Legacy Taiga/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Legacy Taiga URL is not configured/i })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: /Sign out/i })).not.toBeInTheDocument();
+  });
+
+  it('renders Legacy redirect card on deferred routes when explicit legacyUrl is configured', async () => {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const history = createMemoryHistory({
+      initialEntries: ['/project/demo/admin/members'],
+    });
+    const configWithLegacy = RuntimeConfigSchema.parse({
+      ...baseConfig,
+      legacyUrl: 'https://legacy-taiga.example.com',
+    });
+    const router = createAppRouter({ config: configWithLegacy, history });
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <AuthProvider apiBaseUrl={configWithLegacy.api} initialSession={null}>
+          <PreferencesProvider>
+            <ActiveStoryTargetProvider>
+              <RouterProvider router={router} />
+            </ActiveStoryTargetProvider>
+          </PreferencesProvider>
+        </AuthProvider>
+      </QueryClientProvider>
+    );
+
+    await waitFor(() => {
       expect(screen.getByText('Available in Legacy Taiga')).toBeInTheDocument();
     });
     expect(screen.getByText('/project/demo/admin/members')).toBeInTheDocument();
+    const links = screen.getAllByRole('link', { name: /Open in Legacy Taiga/i });
+    expect(links.length).toBeGreaterThan(0);
+    for (const link of links) {
+      expect(link).toHaveAttribute(
+        'href',
+        'https://legacy-taiga.example.com/project/demo/admin/members'
+      );
+    }
     expect(screen.queryByRole('button', { name: /Sign out/i })).not.toBeInTheDocument();
   });
 

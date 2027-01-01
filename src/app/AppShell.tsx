@@ -41,7 +41,7 @@ export interface AppShellProps {
   projectName?: string;
   projects?: ProjectSummary[];
   activeView: ShellViewKey;
-  legacyUrl: string;
+  legacyUrl: string | null;
   filterSlot?: ReactNode;
   primaryActionSlot?: ReactNode;
   peekSlot?: ReactNode;
@@ -291,15 +291,17 @@ export function AppShell({
               <Icon icon={theme === 'dark' ? Sun : Moon} size={14} textWeight={500} />
             </Button>
 
-            <a
-              href={legacyUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="shell-legacy-link"
-            >
-              <span className="shell-legacy-label">{t(locale, 'openLegacyTaiga')}</span>
-              <Icon icon={ExternalLink} size={13} textWeight={500} directional />
-            </a>
+            {legacyUrl && (
+              <a
+                href={legacyUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="shell-legacy-link"
+              >
+                <span className="shell-legacy-label">{t(locale, 'openLegacyTaiga')}</span>
+                <Icon icon={ExternalLink} size={13} textWeight={500} directional />
+              </a>
+            )}
 
             {primaryActionSlot}
           </div>

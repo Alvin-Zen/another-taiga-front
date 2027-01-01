@@ -5,7 +5,7 @@ import { t, type SupportedLocale } from '../i18n';
 export interface LegacyRouteCardProps {
   moduleName: string;
   routePath: string;
-  legacyUrl: string;
+  legacyUrl: string | null;
   locale: SupportedLocale;
   onBackToKanban?: () => void;
 }
@@ -30,15 +30,19 @@ export function LegacyRouteCard({
           {moduleName} · <code>{routePath}</code>
         </div>
         <h1 id="legacy-route-heading" className="shell-stub-title">
-          {t(locale, 'legacyCardTitle')}
+          {legacyUrl ? t(locale, 'legacyCardTitle') : t(locale, 'legacyCardUnconfiguredTitle')}
         </h1>
-        <p className="shell-stub-body">{t(locale, 'legacyCardDescription')}</p>
+        <p id="legacy-route-description" className="shell-stub-body">
+          {legacyUrl
+            ? t(locale, 'legacyCardDescription')
+            : t(locale, 'legacyCardUnconfiguredDescription')}
+        </p>
         <div className="shell-stub-actions">
           {onBackToKanban && (
             <button
               type="button"
               className="ui-btn"
-              data-variant="secondary"
+              data-variant={legacyUrl ? 'secondary' : 'primary'}
               data-leading-icon="true"
               onClick={onBackToKanban}
             >
@@ -46,17 +50,30 @@ export function LegacyRouteCard({
               <span>{t(locale, 'backToKanban')}</span>
             </button>
           )}
-          <a
-            href={legacyUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="ui-btn"
-            data-variant="primary"
-            data-trailing-icon="true"
-          >
-            <span>{t(locale, 'openLegacyTaiga')}</span>
-            <Icon icon={ExternalLink} size={14} textWeight={500} directional />
-          </a>
+          {legacyUrl ? (
+            <a
+              href={legacyUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="ui-btn"
+              data-variant="primary"
+              data-trailing-icon="true"
+            >
+              <span>{t(locale, 'openLegacyTaiga')}</span>
+              <Icon icon={ExternalLink} size={14} textWeight={500} directional />
+            </a>
+          ) : (
+            <button
+              type="button"
+              className="ui-btn"
+              data-variant="secondary"
+              disabled
+              aria-describedby="legacy-route-description"
+              title={t(locale, 'legacyUnconfiguredHint')}
+            >
+              <span>{t(locale, 'legacyUnconfiguredHint')}</span>
+            </button>
+          )}
         </div>
       </div>
     </section>

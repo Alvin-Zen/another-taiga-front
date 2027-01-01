@@ -90,7 +90,7 @@ function WorkspaceErrorBanner({
 }: {
   locale: SupportedLocale;
   message: string;
-  legacyUrl: string;
+  legacyUrl: string | null;
   onRetry?: () => void;
 }) {
   return (
@@ -108,18 +108,20 @@ function WorkspaceErrorBanner({
             <span>{locale === 'zh' ? '重试' : 'Retry'}</span>
           </Button>
         )}
-        <a
-          href={legacyUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="ui-btn"
-          data-variant="secondary"
-          data-size="sm"
-          data-trailing-icon="true"
-        >
-          <span>{t(locale, 'openLegacyTaiga')}</span>
-          <Icon icon={ExternalLink} size={13} textWeight={500} directional />
-        </a>
+        {legacyUrl && (
+          <a
+            href={legacyUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="ui-btn"
+            data-variant="secondary"
+            data-size="sm"
+            data-trailing-icon="true"
+          >
+            <span>{t(locale, 'openLegacyTaiga')}</span>
+            <Icon icon={ExternalLink} size={13} textWeight={500} directional />
+          </a>
+        )}
       </div>
     </div>
   );
@@ -135,7 +137,7 @@ export interface ConnectedWorkspaceBaseProps {
   projectError?: Error | null;
   onRetryProject?: () => void;
   search: WorkspaceSearch;
-  legacyUrl: string;
+  legacyUrl: string | null;
   activePeekRef: number | null;
   onTogglePeek: (storyRef: number) => void;
   onVisibleStoryRefsChange?: (refs: number[]) => void;
@@ -670,7 +672,7 @@ export interface ConnectedStoryDetailViewProps {
   isProjectLoading: boolean;
   projectError?: Error | null;
   onRetryProject?: () => void;
-  legacyUrl: string;
+  legacyUrl: string | null;
   onBack?: () => void;
 }
 
@@ -776,18 +778,20 @@ export function ConnectedStoryDetailView({
               <span>{t(locale, 'backToKanban')}</span>
             </Button>
           )}
-          <a
-            href={legacyUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="ui-btn"
-            data-variant="secondary"
-            data-size="sm"
-            data-trailing-icon="true"
-          >
-            <span>{t(locale, 'openLegacyTaiga')}</span>
-            <Icon icon={ExternalLink} size={13} textWeight={500} directional />
-          </a>
+          {legacyUrl && (
+            <a
+              href={legacyUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="ui-btn"
+              data-variant="secondary"
+              data-size="sm"
+              data-trailing-icon="true"
+            >
+              <span>{t(locale, 'openLegacyTaiga')}</span>
+              <Icon icon={ExternalLink} size={13} textWeight={500} directional />
+            </a>
+          )}
         </div>
       </div>
     );
@@ -815,7 +819,7 @@ export interface ConnectedPeekStoryContentProps {
   locale: SupportedLocale;
   peekRef: number;
   projectMeta?: ProjectMetadataCacheEntry;
-  legacyUrl: string;
+  legacyUrl: string | null;
 }
 
 export function ConnectedPeekStoryContent({
@@ -908,18 +912,20 @@ export function ConnectedPeekStoryContent({
               <span>{locale === 'zh' ? '重试' : 'Retry'}</span>
             </Button>
           )}
-          <a
-            href={legacyUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="ui-btn"
-            data-variant="secondary"
-            data-size="sm"
-            data-trailing-icon="true"
-          >
-            <span>{t(locale, 'openLegacyTaiga')}</span>
-            <Icon icon={ExternalLink} size={13} textWeight={500} directional />
-          </a>
+          {legacyUrl && (
+            <a
+              href={legacyUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="ui-btn"
+              data-variant="secondary"
+              data-size="sm"
+              data-trailing-icon="true"
+            >
+              <span>{t(locale, 'openLegacyTaiga')}</span>
+              <Icon icon={ExternalLink} size={13} textWeight={500} directional />
+            </a>
+          )}
         </div>
       </div>
     );

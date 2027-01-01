@@ -74,10 +74,48 @@ describe('projects metadata cache & Legacy URL builder', () => {
     expect(dict.computableRoles.map((r) => r.slug)).toEqual(['front']);
   });
 
-  it('builds exact Legacy Taiga deep-link URL preserving path and search', () => {
+  it('builds exact Legacy Taiga deep-link URL only when a distinct legacyUrl is configured', () => {
     expect(
       buildLegacyTaigaUrl('https://project.will-will.win/api/v1/', '/project/demo/kanban?status=1')
-    ).toBe('https://project.will-will.win/project/demo/kanban?status=1');
+    ).toBeNull();
+    expect(
+      buildLegacyTaigaUrl(
+        'https://project.will-will.win/api/v1/',
+        '/project/demo/kanban?status=1',
+        null
+      )
+    ).toBeNull();
+    expect(
+      buildLegacyTaigaUrl(
+        'https://project.will-will.win/api/v1/',
+        '/project/demo/kanban?status=1',
+        '   '
+      )
+    ).toBeNull();
+    // Same origin as current window without a distinct base path would self-loop
+    expect(
+      buildLegacyTaigaUrl(
+        '/api/v1/',
+        '/project/demo/kanban?status=1',
+        window.location.origin
+      )
+    ).toBeNull();
+    // Distinct external origin succeeds and preserves path + query
+    expect(
+      buildLegacyTaigaUrl(
+        'https://project.will-will.win/api/v1/',
+        '/project/demo/kanban?status=1',
+        'https://legacy.example.com/'
+      )
+    ).toBe('https://legacy.example.com/project/demo/kanban?status=1');
+    // Same origin with a distinct base path prefix is allowed
+    expect(
+      buildLegacyTaigaUrl(
+        '/api/v1/',
+        '/project/demo/kanban?status=1',
+        `${window.location.origin}/legacy/`
+      )
+    ).toBe(`${window.location.origin}/legacy/project/demo/kanban?status=1`);
   });
 
   it('gracefully strips malformed search params via .catch()', () => {
