@@ -11,21 +11,21 @@ import {
   useSearch,
   type RouterHistory,
 } from '@tanstack/react-router';
-import { Search, X } from 'lucide-react';
-import { Icon } from '../components/ui';
 import type { RuntimeConfig } from '../config/runtimeConfig';
 import { LoginPage, useAuth } from '../features/auth';
 import { EpicsStub } from '../features/epics';
 import {
+  InlineFilterBar,
   parseLoginSearch,
   parsePeekStoryRef,
   parseWorkspaceSearch,
   sanitizeNextPath,
+  useFiltersData,
   type WorkspaceSearch,
-} from '../features/filters/searchSchema';
-import { PeekDrawerStub } from '../features/peek-drawer';
+} from '../features/filters';
+import { PeekDock } from '../features/peek-drawer';
 import { buildLegacyTaigaUrl, useProjectBySlug, useProjects } from '../features/projects';
-import { StoryDetailStub } from '../features/story-detail';
+import { StoryDetailStub } from '../features/story-detail/index.tsx';
 import { normalizeLocale, t } from '../i18n';
 import { AppShell, type ShellViewKey } from './AppShell';
 import { LegacyRouteCard } from './LegacyRouteCard';
@@ -40,44 +40,6 @@ function useDocumentTitle(title: string) {
   useEffect(() => {
     document.title = title;
   }, [title]);
-}
-
-function InlineFilterSlot({
-  locale,
-  value,
-  onChange,
-  onClear,
-}: {
-  locale: 'en' | 'zh';
-  value: string;
-  onChange: (next: string) => void;
-  onClear: () => void;
-}) {
-  return (
-    <div className="shell-filter-capsule" role="search">
-      <Icon icon={Search} size={13} textWeight={500} />
-      <input
-        type="search"
-        className="shell-filter-input"
-        aria-label={t(locale, 'filterPlaceholder')}
-        placeholder={t(locale, 'filterPlaceholder')}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-      />
-      {value && (
-        <button
-          type="button"
-          className="ui-btn"
-          data-variant="ghost"
-          data-size="sm"
-          onClick={onClear}
-          aria-label={t(locale, 'clearFilters')}
-        >
-          <Icon icon={X} size={12} textWeight={500} />
-        </button>
-      )}
-    </div>
-  );
 }
 
 export function createAppRouter({ config, history }: AppRouterDeps) {
@@ -142,6 +104,17 @@ export function createAppRouter({ config, history }: AppRouterDeps) {
       enabled: Boolean(session?.authToken && projectSlug),
     });
 
+    const filtersDataQuery = useFiltersData({
+      apiBaseUrl: config.api,
+      projectId: projectQuery.data?.project.id,
+      authToken: session?.authToken,
+      enabled: Boolean(
+        session?.authToken &&
+          projectQuery.data?.project.id &&
+          (activeView === 'kanban' || activeView === 'backlog' || activeView === 'epics')
+      ),
+    });
+
     const currentPathWithSearch = `${location.pathname}${location.searchStr ?? ''}`;
     const legacyUrl = buildLegacyTaigaUrl(config.api, currentPathWithSearch);
     const peekRef = parsePeekStoryRef(search.peek);
@@ -175,24 +148,30 @@ export function createAppRouter({ config, history }: AppRouterDeps) {
       void navigate({ to: '/login', search: { next: undefined } });
     };
 
-    const handleFilterChange = (nextQ: string) => {
+    const handleSearchPatch = (patch: Partial<WorkspaceSearch>) => {
       void navigate({
         search: (prev: WorkspaceSearch) => ({
           ...prev,
-          q: nextQ || undefined,
+          ...patch,
         }),
         replace: true,
       } as never);
     };
 
     const handleClosePeek = () => {
+      handleSearchPatch({ peek: undefined });
+    };
+
+    const handleNavigatePeek = (nextStoryRef: number) => {
+      handleSearchPatch({ peek: `us-${nextStoryRef}` });
+    };
+
+    const handlePromotePeekToFullPage = (storyRef: number) => {
+      if (!projectSlug) return;
       void navigate({
-        search: (prev: WorkspaceSearch) => ({
-          ...prev,
-          peek: undefined,
-        }),
-        replace: true,
-      } as never);
+        to: '/project/$projectSlug/us/$ref',
+        params: { projectSlug, ref: String(storyRef) },
+      });
     };
 
     return (
@@ -209,21 +188,23 @@ export function createAppRouter({ config, history }: AppRouterDeps) {
         onLogout={session ? handleLogout : undefined}
         filterSlot={
           activeView === 'kanban' || activeView === 'backlog' || activeView === 'epics' ? (
-            <InlineFilterSlot
+            <InlineFilterBar
               locale={locale}
-              value={search.q ?? ''}
-              onChange={handleFilterChange}
-              onClear={() => handleFilterChange('')}
+              search={search}
+              filtersData={filtersDataQuery.data}
+              onChangeSearch={handleSearchPatch}
             />
           ) : undefined
         }
         peekSlot={
           projectSlug && peekRef !== null ? (
-            <PeekDrawerStub
+            <PeekDock
               projectSlug={projectSlug}
               peekRef={peekRef}
               legacyUrl={buildLegacyTaigaUrl(config.api, `/project/${projectSlug}/us/${peekRef}`)}
               locale={locale}
+              onNavigatePeek={handleNavigatePeek}
+              onPromoteToFullPage={handlePromotePeekToFullPage}
               onClose={handleClosePeek}
             />
           ) : undefined
