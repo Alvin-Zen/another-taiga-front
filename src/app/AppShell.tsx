@@ -63,18 +63,19 @@ const NAV_ITEMS: readonly NavItemConfig[] = [
   { key: 'kanban', labelKey: 'viewKanban', icon: KanbanSquare, group: 'workspace' },
   { key: 'backlog', labelKey: 'viewBacklog', icon: ListTodo, group: 'workspace' },
   { key: 'epics', labelKey: 'viewEpics', icon: Layers, group: 'workspace' },
-  { key: 'issues', labelKey: 'viewIssues', icon: Bug, group: 'legacy' },
+  { key: 'issues', labelKey: 'viewIssues', icon: Bug, group: 'workspace' },
   { key: 'wiki', labelKey: 'viewWiki', icon: BookOpen, group: 'legacy' },
   { key: 'admin', labelKey: 'viewAdmin', icon: Settings, group: 'legacy' },
 ];
 
 const VIEW_TABS: readonly {
-  key: 'kanban' | 'backlog' | 'epics';
-  labelKey: 'viewKanban' | 'viewBacklog' | 'viewEpics';
+  key: 'kanban' | 'backlog' | 'epics' | 'issues';
+  labelKey: 'viewKanban' | 'viewBacklog' | 'viewEpics' | 'viewIssues';
 }[] = [
   { key: 'kanban', labelKey: 'viewKanban' },
   { key: 'backlog', labelKey: 'viewBacklog' },
   { key: 'epics', labelKey: 'viewEpics' },
+  { key: 'issues', labelKey: 'viewIssues' },
 ];
 
 /**

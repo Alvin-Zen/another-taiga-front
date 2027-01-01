@@ -85,6 +85,19 @@ export const TagsColorsSchema = z.record(z.string(), z.string().nullable());
 
 export type TagsColors = z.infer<typeof TagsColorsSchema>;
 
+export const IssueAttributeSchema = z
+  .object({
+    id: TaigaIdSchema,
+    name: z.string(),
+    order: z.number().int().optional(),
+    color: z.string().nullable().optional(),
+    is_closed: z.boolean().optional(),
+    project_id: TaigaIdSchema.optional(),
+  })
+  .passthrough();
+
+export type IssueAttribute = z.infer<typeof IssueAttributeSchema>;
+
 /**
  * Core DTO returned by `GET /api/v1/projects/by_slug?slug=<slug>`.
  */
@@ -104,9 +117,17 @@ export const ProjectBySlugSchema = z
     default_points: TaigaIdSchema.nullable().optional(),
     default_us_status: TaigaIdSchema.nullable().optional(),
     default_task_status: TaigaIdSchema.nullable().optional(),
+    default_issue_status: TaigaIdSchema.nullable().optional(),
+    default_issue_type: TaigaIdSchema.nullable().optional(),
+    default_priority: TaigaIdSchema.nullable().optional(),
+    default_severity: TaigaIdSchema.nullable().optional(),
     roles: z.array(ProjectRoleSchema),
     points: ProjectPointsSchema,
     us_statuses: z.array(UsStatusSchema),
+    issue_statuses: z.array(IssueAttributeSchema).nullable().optional(),
+    issue_types: z.array(IssueAttributeSchema).nullable().optional(),
+    priorities: z.array(IssueAttributeSchema).nullable().optional(),
+    severities: z.array(IssueAttributeSchema).nullable().optional(),
     swimlanes: z.array(SwimlaneSchema).nullable(),
     members: z.array(ProjectMemberSchema),
     tags_colors: TagsColorsSchema,

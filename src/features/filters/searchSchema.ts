@@ -8,7 +8,7 @@ import { z } from 'zod';
 export const WorkspaceSearchSchema = z.object({
   peek: z
     .string()
-    .regex(/^(?:us|epic)-\d+$/)
+    .regex(/^(?:us|epic|issue)-\d+$/)
     .optional()
     .catch(undefined),
   q: z.string().max(200).optional().catch(undefined),
@@ -59,20 +59,20 @@ export function sanitizeNextPath(raw?: string | null, fallback = '/'): string {
 }
 
 export interface PeekTarget {
-  kind: 'us' | 'epic';
+  kind: 'us' | 'epic' | 'issue';
   ref: number;
 }
 
 /**
- * Parses a `?peek=us-42` or `?peek=epic-1` parameter into a structured target.
+ * Parses a `?peek=us-42`, `?peek=epic-1`, or `?peek=issue-7` parameter into a structured target.
  */
 export function parsePeekTarget(peek?: string | null): PeekTarget | null {
   if (!peek) return null;
-  const match = /^(us|epic)-(\d+)$/.exec(peek.trim());
+  const match = /^(us|epic|issue)-(\d+)$/.exec(peek.trim());
   if (!match) return null;
   const value = Number.parseInt(match[2], 10);
   if (!Number.isFinite(value) || value <= 0) return null;
-  return { kind: match[1] as 'us' | 'epic', ref: value };
+  return { kind: match[1] as 'us' | 'epic' | 'issue', ref: value };
 }
 
 /**
@@ -89,6 +89,14 @@ export function parsePeekStoryRef(peek?: string | null): number | null {
 export function parsePeekEpicRef(peek?: string | null): number | null {
   const target = parsePeekTarget(peek);
   return target?.kind === 'epic' ? target.ref : null;
+}
+
+/**
+ * Extracts a positive integer issue ref from a `?peek=issue-7` parameter.
+ */
+export function parsePeekIssueRef(peek?: string | null): number | null {
+  const target = parsePeekTarget(peek);
+  return target?.kind === 'issue' ? target.ref : null;
 }
 
 /**

@@ -34,7 +34,7 @@ export interface PeekDockProps {
   projectSlug: string;
   peekRef: number;
   /** Entity kind being previewed in the dock (defaults to `'us'`). */
-  peekKind?: 'us' | 'epic';
+  peekKind?: 'us' | 'epic' | 'issue';
   legacyUrl: string | null;
   locale: SupportedLocale;
   /** Visible story refs in current view order for `J`/`K` traversal (0ms instant swap). */
@@ -107,11 +107,12 @@ function resolveDocumentDir(explicitDir?: 'ltr' | 'rtl'): 'ltr' | 'rtl' {
 
 function findTriggerElement(
   ref: number,
-  kind: 'us' | 'epic',
+  kind: 'us' | 'epic' | 'issue',
   excludeContainer?: HTMLElement | null
 ): HTMLElement | null {
   if (typeof document === 'undefined') return null;
-  const attr = kind === 'epic' ? 'data-epic-ref' : 'data-story-ref';
+  const attr =
+    kind === 'epic' ? 'data-epic-ref' : kind === 'issue' ? 'data-issue-ref' : 'data-story-ref';
   const candidates = document.querySelectorAll<HTMLElement>(`[${attr}="${ref}"]`);
   for (const candidate of candidates) {
     if (excludeContainer && excludeContainer.contains(candidate)) {
@@ -383,24 +384,43 @@ export function PeekDock({
 
   const isZh = locale === 'zh';
   const isEpic = peekKind === 'epic';
+  const isIssue = peekKind === 'issue';
   const promoteLabel = isZh ? '展开为完整页面' : 'Promote to Full Page';
   const prevLabel = isEpic
     ? isZh
       ? '上一条史诗 (K)'
       : 'Previous epic (K)'
-    : isZh
-      ? '上一张卡片 (K)'
-      : 'Previous story (K)';
+    : isIssue
+      ? isZh
+        ? '上一条问题 (K)'
+        : 'Previous issue (K)'
+      : isZh
+        ? '上一张卡片 (K)'
+        : 'Previous story (K)';
   const nextLabel = isEpic
     ? isZh
       ? '下一条史诗 (J)'
       : 'Next epic (J)'
-    : isZh
-      ? '下一张卡片 (J)'
-      : 'Next story (J)';
+    : isIssue
+      ? isZh
+        ? '下一条问题 (J)'
+        : 'Next issue (J)'
+      : isZh
+        ? '下一张卡片 (J)'
+        : 'Next story (J)';
   const resizeLabel = isZh ? '调整侧边预览宽度' : 'Resize Peek Dock width';
-  const fullPagePath = `/project/${projectSlug}/us/${peekRef}`;
-  const refPrefix = isEpic ? (isZh ? '史诗 #' : 'Epic #') : '#';
+  const fullPagePath = isIssue
+    ? `/project/${projectSlug}/issue/${peekRef}`
+    : `/project/${projectSlug}/us/${peekRef}`;
+  const refPrefix = isEpic
+    ? isZh
+      ? '史诗 #'
+      : 'Epic #'
+    : isIssue
+      ? isZh
+        ? '问题 #'
+        : 'Issue #'
+      : '#';
 
   const dockContent = (
     <aside

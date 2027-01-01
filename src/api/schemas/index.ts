@@ -20,6 +20,7 @@ export {
 } from './auth';
 
 export {
+  IssueAttributeSchema,
   PointOptionSchema,
   ProjectBySlugSchema,
   ProjectMemberSchema,
@@ -29,6 +30,7 @@ export {
   TagsColorsSchema,
   UsStatusSchema,
   buildPointsValueMap,
+  type IssueAttribute,
   type PointOption,
   type ProjectBySlug,
   type ProjectMember,
@@ -43,6 +45,7 @@ export {
   EpicSchema,
   FilterOptionSchema,
   FiltersDataSchema,
+  IssueSchema,
   MilestoneSchema,
   TaskSchema,
   UserStoryPointsDictSchema,
@@ -50,6 +53,7 @@ export {
   type Epic,
   type FilterOption,
   type FiltersData,
+  type Issue,
   type Milestone,
   type Task,
   type UserStory,

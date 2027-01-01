@@ -29,6 +29,7 @@ import {
 import {
   InlineFilterBar,
   parseLoginSearch,
+  parsePeekIssueRef,
   parsePeekStoryRef,
   parsePeekTarget,
   parseWorkspaceSearch,
@@ -42,8 +43,10 @@ import {
   bulkCreateWorkspaceStories,
   ConnectedBacklogView,
   ConnectedEpicsView,
+  ConnectedIssuesView,
   ConnectedKanbanView,
   ConnectedPeekEpicContent,
+  ConnectedPeekIssueContent,
   ConnectedPeekStoryContent,
   ConnectedStoryDetailView,
   fetchProjectMilestones,
@@ -260,7 +263,7 @@ export function createAppRouter({ config, history }: AppRouterDeps) {
     const handleNavigateView = useCallback(
       (view: 'kanban' | 'backlog' | 'epics' | 'issues' | 'wiki' | 'admin') => {
         if (!projectSlug) return;
-        if (view === 'kanban' || view === 'backlog' || view === 'epics') {
+        if (view === 'kanban' || view === 'backlog' || view === 'epics' || view === 'issues') {
           void navigate({
             to: `/project/$projectSlug/${view}`,
             params: { projectSlug },
@@ -491,6 +494,43 @@ export function createAppRouter({ config, history }: AppRouterDeps) {
                       config.legacyUrl
                     )}
                     onInspectStory={(storyRef) => handleNavigatePeek(storyRef)}
+                  />
+                </PeekDock>
+              ) : peekTarget.kind === 'issue' ? (
+                <PeekDock
+                  projectSlug={projectSlug}
+                  peekRef={peekTarget.ref}
+                  peekKind="issue"
+                  legacyUrl={buildLegacyTaigaUrl(
+                    config.api,
+                    `/project/${projectSlug}/issue/${peekTarget.ref}`,
+                    config.legacyUrl
+                  )}
+                  locale={locale}
+                  onPromoteToFullPage={(issueRef) => {
+                    void navigate({
+                      to: '/project/$projectSlug/issue/$ref',
+                      params: { projectSlug, ref: String(issueRef) },
+                    });
+                  }}
+                  onClose={handleClosePeek}
+                >
+                  <ConnectedPeekIssueContent
+                    locale={locale}
+                    peekRef={peekTarget.ref}
+                    projectMeta={projectQuery.data}
+                    legacyUrl={buildLegacyTaigaUrl(
+                      config.api,
+                      `/project/${projectSlug}/issue/${peekTarget.ref}`,
+                      config.legacyUrl
+                    )}
+                    onPromoteToFullPage={() => {
+                      void navigate({
+                        to: '/project/$projectSlug/issue/$ref',
+                        params: { projectSlug, ref: String(peekTarget.ref) },
+                      });
+                    }}
+                    onDeleted={handleClosePeek}
                   />
                 </PeekDock>
               ) : (
@@ -1030,11 +1070,128 @@ export function createAppRouter({ config, history }: AppRouterDeps) {
     });
   }
 
-  const issuesRoute = createDeferredLegacyRoute(
-    '/project/$projectSlug/issues/$',
-    'issues',
-    'viewIssues'
-  );
+  const issuesRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/project/$projectSlug/issues',
+    validateSearch: parseWorkspaceSearch,
+    component: function IssuesRouteComponent() {
+      const { projectSlug } = useParams({ from: '/project/$projectSlug/issues' });
+      const search = useSearch({ from: '/project/$projectSlug/issues' });
+      const navigate = useNavigate();
+      const { session } = useAuth();
+      const apiClient = useWorkspaceApiClient();
+      const { locale } = useEffectiveLocale(config);
+
+      const projectQuery = useProjectBySlug({
+        apiBaseUrl: config.api,
+        slug: projectSlug,
+        authToken: session?.authToken,
+        enabled: Boolean(session?.authToken && projectSlug),
+        apiClient,
+      });
+
+      const legacyUrl = buildLegacyTaigaUrl(
+        config.api,
+        `/project/${projectSlug}/issues`,
+        config.legacyUrl
+      );
+      const legacyModulesUrl = buildLegacyTaigaUrl(
+        config.api,
+        `/project/${projectSlug}/admin/project-profile/modules`,
+        config.legacyUrl
+      );
+      const peekRef = parsePeekIssueRef(search.peek);
+      useDocumentTitle(`${t(locale, 'viewIssues')} · ${projectSlug} · ${t(locale, 'brandName')}`);
+
+      const handleSelectIssue = useCallback(
+        (issueRef: number) => {
+          void navigate({
+            search: (prev: WorkspaceSearch) => ({
+              ...prev,
+              peek: parsePeekIssueRef(prev.peek) === issueRef ? undefined : `issue-${issueRef}`,
+            }),
+            replace: true,
+          } as never);
+        },
+        [navigate]
+      );
+
+      return (
+        <ProjectShellLayout activeView="issues" requireAuth>
+          <ConnectedIssuesView
+            locale={locale}
+            projectSlug={projectSlug}
+            projectMeta={projectQuery.data}
+            isProjectLoading={projectQuery.isPending}
+            projectError={projectQuery.error}
+            onRetryProject={() => {
+              void projectQuery.refetch();
+            }}
+            legacyUrl={legacyUrl}
+            legacyModulesUrl={legacyModulesUrl}
+            activePeekRef={peekRef}
+            onSelectIssue={handleSelectIssue}
+          />
+        </ProjectShellLayout>
+      );
+    },
+  });
+
+  const issueDetailRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/project/$projectSlug/issue/$ref',
+    validateSearch: parseWorkspaceSearch,
+    component: function IssueDetailRouteComponent() {
+      const { projectSlug, ref } = useParams({ from: '/project/$projectSlug/issue/$ref' });
+      const navigate = useNavigate();
+      const { session } = useAuth();
+      const apiClient = useWorkspaceApiClient();
+      const { locale } = useEffectiveLocale(config);
+
+      const projectQuery = useProjectBySlug({
+        apiBaseUrl: config.api,
+        slug: projectSlug,
+        authToken: session?.authToken,
+        enabled: Boolean(session?.authToken && projectSlug),
+        apiClient,
+      });
+
+      const legacyUrl = buildLegacyTaigaUrl(
+        config.api,
+        `/project/${projectSlug}/issue/${ref}`,
+        config.legacyUrl
+      );
+      const parsedRef = Number.parseInt(ref, 10);
+      useDocumentTitle(
+        `${t(locale, 'viewIssues')} #${ref} · ${projectSlug} · ${t(locale, 'brandName')}`
+      );
+
+      return (
+        <ProjectShellLayout activeView="issues" requireAuth>
+          <ConnectedPeekIssueContent
+            locale={locale}
+            peekRef={Number.isFinite(parsedRef) ? parsedRef : 0}
+            projectMeta={projectQuery.data}
+            legacyUrl={legacyUrl}
+            mode="page"
+            onBack={() => {
+              void navigate({
+                to: '/project/$projectSlug/issues',
+                params: { projectSlug },
+              });
+            }}
+            onDeleted={() => {
+              void navigate({
+                to: '/project/$projectSlug/issues',
+                params: { projectSlug },
+              });
+            }}
+          />
+        </ProjectShellLayout>
+      );
+    },
+  });
+
   const wikiRoute = createDeferredLegacyRoute(
     '/project/$projectSlug/wiki/$',
     'wiki',
@@ -1093,6 +1250,7 @@ export function createAppRouter({ config, history }: AppRouterDeps) {
     epicsRoute,
     storyDetailRoute,
     issuesRoute,
+    issueDetailRoute,
     wikiRoute,
     adminRoute,
     rootIssuesRoute,

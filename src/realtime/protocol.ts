@@ -8,6 +8,7 @@ export const TAIGA_EVENT_ENTITIES = [
   'tasks',
   'epics',
   'milestones',
+  'issues',
 ] as const;
 
 export type TaigaEventEntity = (typeof TAIGA_EVENT_ENTITIES)[number];
@@ -18,7 +19,7 @@ export interface ParsedProjectRoutingKey {
 }
 
 const PROJECT_ROUTING_KEY_RE =
-  /^changes\.project\.([1-9]\d*)\.(userstories|tasks|epics|milestones)$/;
+  /^changes\.project\.([1-9]\d*)\.(userstories|tasks|epics|milestones|issues)$/;
 
 /**
  * Builds a `taiga-events` routing key of the form `changes.project.<id>.<entity>`.
