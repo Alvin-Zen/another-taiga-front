@@ -74,8 +74,8 @@ export function KanbanCell({
     getScrollElement: () => cellRef.current,
     getItemKey: (index) => stories[index]?.id ?? index,
     estimateSize: () => estimatedRowHeight,
-    overscan: 6,
-    initialRect: { width: 260, height: 480 },
+    overscan: 10,
+    initialRect: { width: 260, height: 680 },
   });
 
   useEffect(() => {
