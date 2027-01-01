@@ -32,6 +32,11 @@ export {
 } from './occ';
 export { StoryDetailPage, type StoryDetailPageProps } from './StoryDetailPage';
 export { StoryDetailPanel } from './StoryDetailPanel';
+export {
+  StoryDetailStub,
+  default,
+  type StoryDetailStubProps,
+} from './StoryDetailStub';
 export type {
   StoryAttachment,
   StoryComment,
