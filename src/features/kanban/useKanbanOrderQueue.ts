@@ -40,6 +40,7 @@ export function useKanbanOrderQueue({
   const latestEnqueuedEpochByCellRef = useRef<Map<string, number>>(new Map());
   const latestCommittedEpochByCellRef = useRef<Map<string, number>>(new Map());
   const pendingByCellRef = useRef<Map<string, PendingBatch>>(new Map());
+  const inFlightCountRef = useRef(0);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const onBulkUpdateRef = useRef(onBulkUpdateOrder);
   const onCommitRef = useRef(onCommit);
@@ -77,6 +78,7 @@ export function useKanbanOrderQueue({
         clientEpoch: batch.clientEpoch,
       };
 
+      inFlightCountRef.current += 1;
       void Promise.resolve()
         .then(() => handler(payload))
         .then(() => {
@@ -96,6 +98,9 @@ export function useKanbanOrderQueue({
             return;
           }
           onRollbackRef.current?.(error, payload);
+        })
+        .finally(() => {
+          inFlightCountRef.current = Math.max(0, inFlightCountRef.current - 1);
         });
     }
   }, [projectId]);
@@ -130,6 +135,10 @@ export function useKanbanOrderQueue({
   );
 
   const getCurrentEpoch = useCallback(() => epochRef.current, []);
+  const hasPendingActivity = useCallback(
+    () => pendingByCellRef.current.size > 0 || inFlightCountRef.current > 0,
+    []
+  );
 
   useEffect(() => {
     return () => {
@@ -140,5 +149,5 @@ export function useKanbanOrderQueue({
     };
   }, []);
 
-  return { enqueue, flush, getCurrentEpoch };
+  return { enqueue, flush, getCurrentEpoch, hasPendingActivity };
 }

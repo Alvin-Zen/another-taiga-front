@@ -30,7 +30,7 @@
 services:
   taiga-front:
     # 原镜像: taigaio/taiga-front:latest
-    image: ghcr.io/alvin-zen/another-taiga-front:0.1.0
+    image: ghcr.io/alvin-zen/another-taiga-front:0.2.0
     read_only: true
     tmpfs:
       - /tmp:rw,mode=1777
@@ -50,7 +50,7 @@ services:
 ```yaml
 services:
   taiga-front:
-    image: ghcr.io/alvin-zen/another-taiga-front:0.1.0
+    image: ghcr.io/alvin-zen/another-taiga-front:0.2.0
     environment:
       TAIGA_API_URL: "/api/v1/"
       TAIGA_EVENTS_URL: "wss://taiga.example.com/events"

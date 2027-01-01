@@ -121,10 +121,31 @@ export function saveStoredAuth(session: StoredAuthSession): void {
   if (!storage) return;
   try {
     storage.setItem(AUTH_STORAGE_KEY, JSON.stringify(session));
-    if (storage.getItem(SAME_ORIGIN_TOKEN_KEY) !== null) {
+    if (
+      storage.getItem(SAME_ORIGIN_TOKEN_KEY) !== null ||
+      storage.getItem(SAME_ORIGIN_REFRESH_KEY) !== null ||
+      storage.getItem(SAME_ORIGIN_USER_KEY) !== null
+    ) {
       storage.setItem(SAME_ORIGIN_TOKEN_KEY, JSON.stringify(session.authToken));
       if (session.refreshToken) {
         storage.setItem(SAME_ORIGIN_REFRESH_KEY, JSON.stringify(session.refreshToken));
+      } else {
+        storage.removeItem(SAME_ORIGIN_REFRESH_KEY);
+      }
+      if (session.user) {
+        storage.setItem(
+          SAME_ORIGIN_USER_KEY,
+          JSON.stringify({
+            id: session.user.id,
+            username: session.user.username,
+            full_name_display: session.user.fullName,
+            email: session.user.email,
+            photo: session.user.photo ?? null,
+            lang: session.user.lang,
+          })
+        );
+      } else {
+        storage.removeItem(SAME_ORIGIN_USER_KEY);
       }
     }
   } catch {

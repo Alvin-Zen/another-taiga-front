@@ -16,6 +16,7 @@ import type {
   StoryPatch as BacklogStoryPatch,
 } from '../backlog';
 import {
+  buildRelatedUserStoriesPath,
   buildCreateEpicPayload,
   buildPatchEpicPayload,
   computeThreeWayOccDiff,
@@ -29,6 +30,7 @@ import {
   type EpicPatch,
   type EpicsDataAdapter,
   type EpicsProject,
+  type RelatedUserStoryLink,
   type TaigaEpicDto,
 } from '../epics';
 import {
@@ -700,6 +702,64 @@ async function syncStoryEpicLinks(
   }
 }
 
+function dtoToMinimalStoryDetail(
+  dto: WorkspaceUserStoryDto,
+  projectId: number,
+  projectSlug: string
+): StoryDetail {
+  return {
+    id: dto.id,
+    ref: dto.ref,
+    projectId,
+    projectSlug,
+    subject: dto.subject,
+    description: dto.description ?? '',
+    statusId: dto.status,
+    assignedTo: dto.assigned_to ?? null,
+    milestoneId: dto.milestone ?? null,
+    swimlaneId: dto.swimlane ?? null,
+    points: dto.points ?? {},
+    tags: normalizeTags(dto.tags),
+    isBlocked: Boolean(dto.is_blocked),
+    blockedNote: dto.blocked_note ?? '',
+    version: dto.version,
+    tasks: [],
+    comments: [],
+    attachments: [],
+  };
+}
+
+function buildQuickPointsDict(
+  meta: ProjectMetadataCacheEntry,
+  basePoints: Record<string, number | null>,
+  targetTotalPoints: number | null
+): Record<string, number | null> | undefined {
+  const firstComputableRole = meta.computableRoles[0] ?? meta.project.roles[0];
+  if (!firstComputableRole) return undefined;
+
+  const matchingPoint = meta.project.points.find((pt) => pt.value === targetTotalPoints);
+  const nullPoint = meta.project.points.find((pt) => pt.value === null);
+  const nextPoints: Record<string, number | null> = { ...basePoints };
+
+  if (targetTotalPoints === null) {
+    for (const role of meta.computableRoles) {
+      nextPoints[String(role.id)] = nullPoint?.id ?? null;
+    }
+    return nextPoints;
+  }
+
+  if (!matchingPoint) return undefined;
+
+  for (const role of meta.computableRoles) {
+    if (role.id === firstComputableRole.id) {
+      nextPoints[String(role.id)] = matchingPoint.id;
+    } else if (nullPoint) {
+      nextPoints[String(role.id)] = nullPoint.id;
+    }
+  }
+  return nextPoints;
+}
+
 export async function patchKanbanStoryQuick(
   client: KyInstance,
   meta: ProjectMetadataCacheEntry,
@@ -707,55 +767,86 @@ export async function patchKanbanStoryQuick(
   rawStory: WorkspaceUserStoryDto | undefined,
   patch: StoryQuickPatch
 ): Promise<void> {
-  const body: Record<string, unknown> = {};
-  if (patch.statusId !== undefined) body.status = patch.statusId;
-  if (patch.assignedToId !== undefined) body.assigned_to = patch.assignedToId;
-  if (patch.milestoneId !== undefined) body.milestone = patch.milestoneId;
-
-  if (patch.totalPoints !== undefined) {
-    const firstComputableRole = meta.computableRoles[0] ?? meta.project.roles[0];
-    if (firstComputableRole) {
-      const matchingPoint = meta.project.points.find((pt) => pt.value === patch.totalPoints);
-      const nullPoint = meta.project.points.find((pt) => pt.value === null);
-      const nextPoints: Record<string, number | null> = { ...(rawStory?.points ?? {}) };
-      if (patch.totalPoints === null) {
-        for (const role of meta.computableRoles) {
-          nextPoints[String(role.id)] = nullPoint?.id ?? null;
-        }
-      } else if (matchingPoint) {
-        for (const role of meta.computableRoles) {
-          if (role.id === firstComputableRole.id) {
-            nextPoints[String(role.id)] = matchingPoint.id;
-          } else if (nullPoint) {
-            nextPoints[String(role.id)] = nullPoint.id;
-          }
-        }
-      }
-      body.points = nextPoints;
+  const buildBody = (pointsSource: Record<string, number | null>): Record<string, unknown> => {
+    const b: Record<string, unknown> = {};
+    if (patch.statusId !== undefined) b.status = patch.statusId;
+    if (patch.assignedToId !== undefined) b.assigned_to = patch.assignedToId;
+    if (patch.milestoneId !== undefined) b.milestone = patch.milestoneId;
+    if (patch.totalPoints !== undefined) {
+      const nextPts = buildQuickPointsDict(meta, pointsSource, patch.totalPoints);
+      if (nextPts) b.points = nextPts;
     }
-  }
+    return b;
+  };
 
-  if (Object.keys(body).length > 0) {
+  const initialBody = buildBody(rawStory?.points ?? {});
+
+  if (Object.keys(initialBody).length > 0) {
     try {
       await client.patch(`userstories/${story.id}`, {
-        json: { ...body, version: story.version },
+        json: { ...initialBody, version: story.version },
       });
     } catch (error) {
-      if (error instanceof HTTPError) {
-        const errBody = await readKyErrorBody(error);
-        if (isOccConflictResponse(error.response.status, errBody)) {
-          const latest = WorkspaceUserStoryDtoSchema.parse(
-            await client.get(`userstories/${story.id}`).json<unknown>()
-          );
-          await client.patch(`userstories/${story.id}`, {
-            json: { ...body, version: latest.version },
-          });
-        } else {
-          throw error;
-        }
-      } else {
+      if (!(error instanceof HTTPError)) throw error;
+      const errBody = await readKyErrorBody(error);
+      if (!isOccConflictResponse(error.response.status, errBody)) {
         throw error;
       }
+
+      const latestDto = WorkspaceUserStoryDtoSchema.parse(
+        await client.get(`userstories/${story.id}`).json<unknown>()
+      );
+      const latestDetail = dtoToMinimalStoryDetail(
+        latestDto,
+        meta.project.id,
+        meta.project.slug
+      );
+
+      if (!rawStory) {
+        const localFallbackPatch: DetailStoryPatch = {
+          ...(patch.statusId !== undefined ? { statusId: patch.statusId } : {}),
+          ...(patch.assignedToId !== undefined ? { assignedTo: patch.assignedToId } : {}),
+          ...(patch.milestoneId !== undefined ? { milestoneId: patch.milestoneId } : {}),
+        };
+        throw new OccConflictError({
+          resourceLabel: `US-#${story.ref}`,
+          baseSnapshot: latestDetail,
+          localPatch: localFallbackPatch,
+          latestServer: latestDetail,
+          overlappingKeys: Object.keys(localFallbackPatch) as Array<keyof DetailStoryPatch>,
+        });
+      }
+
+      const baseDetail = dtoToMinimalStoryDetail(
+        rawStory,
+        meta.project.id,
+        meta.project.slug
+      );
+      const localDetailPatch: DetailStoryPatch = {
+        ...(patch.statusId !== undefined ? { statusId: patch.statusId } : {}),
+        ...(patch.assignedToId !== undefined ? { assignedTo: patch.assignedToId } : {}),
+        ...(patch.milestoneId !== undefined ? { milestoneId: patch.milestoneId } : {}),
+        ...(initialBody.points !== undefined
+          ? { points: initialBody.points as Record<string, number | null> }
+          : {}),
+      };
+
+      const diff = computeThreeWayDiff(baseDetail, localDetailPatch, latestDetail);
+      if (diff.overlappingKeys.length > 0) {
+        throw new OccConflictError({
+          resourceLabel: `US-#${story.ref}`,
+          baseSnapshot: baseDetail,
+          localPatch: localDetailPatch,
+          latestServer: latestDetail,
+          overlappingKeys: diff.overlappingKeys,
+        });
+      }
+
+      // Disjoint-field 3-way OCC auto-rebase using fresh latestDto.points
+      const rebasedBody = buildBody(latestDto.points ?? {});
+      await client.patch(`userstories/${story.id}`, {
+        json: { ...rebasedBody, version: latestDto.version },
+      });
     }
   }
 
@@ -768,41 +859,100 @@ export async function patchKanbanStoryQuick(
 
 export async function patchBacklogStory(
   client: KyInstance,
+  meta: ProjectMetadataCacheEntry,
   storyId: number,
+  baseRawStory: WorkspaceUserStoryDto | undefined,
   currentEpicIds: readonly number[],
   patch: BacklogStoryPatch,
   expectedVersion: number
 ): Promise<void> {
-  const body: Record<string, unknown> = {};
-  if (patch.subject !== undefined) body.subject = patch.subject;
-  if (patch.status !== undefined) body.status = patch.status;
-  if (patch.milestone !== undefined) body.milestone = patch.milestone;
-  if (patch.assignedTo !== undefined) body.assigned_to = patch.assignedTo;
-  if (patch.points !== undefined) body.points = patch.points;
-  if (patch.backlogOrder !== undefined) body.backlog_order = patch.backlogOrder;
-  if (patch.sprintOrder !== undefined) body.sprint_order = patch.sprintOrder;
+  const buildBody = (pointsOverride?: Record<string, number | null>): Record<string, unknown> => {
+    const b: Record<string, unknown> = {};
+    if (patch.subject !== undefined) b.subject = patch.subject;
+    if (patch.status !== undefined) b.status = patch.status;
+    if (patch.milestone !== undefined) b.milestone = patch.milestone;
+    if (patch.assignedTo !== undefined) b.assigned_to = patch.assignedTo;
+    if (pointsOverride !== undefined) {
+      b.points = pointsOverride;
+    } else if (patch.points !== undefined) {
+      b.points = patch.points;
+    }
+    if (patch.backlogOrder !== undefined) b.backlog_order = patch.backlogOrder;
+    if (patch.sprintOrder !== undefined) b.sprint_order = patch.sprintOrder;
+    return b;
+  };
 
-  if (Object.keys(body).length > 0) {
+  const initialBody = buildBody();
+
+  if (Object.keys(initialBody).length > 0) {
     try {
       await client.patch(`userstories/${storyId}`, {
-        json: { ...body, version: expectedVersion },
+        json: { ...initialBody, version: expectedVersion },
       });
     } catch (error) {
-      if (error instanceof HTTPError) {
-        const errBody = await readKyErrorBody(error);
-        if (isOccConflictResponse(error.response.status, errBody)) {
-          const latest = WorkspaceUserStoryDtoSchema.parse(
-            await client.get(`userstories/${storyId}`).json<unknown>()
-          );
-          await client.patch(`userstories/${storyId}`, {
-            json: { ...body, version: latest.version },
-          });
-        } else {
-          throw error;
-        }
-      } else {
+      if (!(error instanceof HTTPError)) throw error;
+      const errBody = await readKyErrorBody(error);
+      if (!isOccConflictResponse(error.response.status, errBody)) {
         throw error;
       }
+
+      const latestDto = WorkspaceUserStoryDtoSchema.parse(
+        await client.get(`userstories/${storyId}`).json<unknown>()
+      );
+      const latestDetail = dtoToMinimalStoryDetail(
+        latestDto,
+        meta.project.id,
+        meta.project.slug
+      );
+
+      if (!baseRawStory) {
+        throw new OccConflictError({
+          resourceLabel: `US-#${latestDto.ref}`,
+          baseSnapshot: latestDetail,
+          localPatch: {},
+          latestServer: latestDetail,
+          overlappingKeys: ['statusId'],
+        });
+      }
+
+      const baseDetail = dtoToMinimalStoryDetail(
+        baseRawStory,
+        meta.project.id,
+        meta.project.slug
+      );
+      const localDetailPatch: DetailStoryPatch = {
+        ...(patch.subject !== undefined ? { subject: patch.subject } : {}),
+        ...(patch.status !== undefined ? { statusId: patch.status } : {}),
+        ...(patch.milestone !== undefined ? { milestoneId: patch.milestone } : {}),
+        ...(patch.assignedTo !== undefined ? { assignedTo: patch.assignedTo } : {}),
+        ...(patch.points !== undefined ? { points: patch.points } : {}),
+      };
+
+      const diff = computeThreeWayDiff(baseDetail, localDetailPatch, latestDetail);
+      const orderConflict =
+        (patch.backlogOrder !== undefined &&
+          (latestDto.backlog_order ?? 0) !== (baseRawStory.backlog_order ?? 0)) ||
+        (patch.sprintOrder !== undefined &&
+          (latestDto.sprint_order ?? 0) !== (baseRawStory.sprint_order ?? 0));
+
+      if (diff.overlappingKeys.length > 0 || orderConflict) {
+        throw new OccConflictError({
+          resourceLabel: `US-#${latestDto.ref}`,
+          baseSnapshot: baseDetail,
+          localPatch: localDetailPatch,
+          latestServer: latestDetail,
+          overlappingKeys:
+            diff.overlappingKeys.length > 0 ? diff.overlappingKeys : ['milestoneId'],
+        });
+      }
+
+      const mergedPoints =
+        patch.points !== undefined
+          ? { ...(latestDto.points ?? {}), ...patch.points }
+          : undefined;
+      await client.patch(`userstories/${storyId}`, {
+        json: { ...buildBody(mergedPoints), version: latestDto.version },
+      });
     }
   }
 
@@ -899,11 +1049,46 @@ export async function deleteWorkspaceMilestone(
   await client.delete(`milestones/${milestoneId}`);
 }
 
+type WorkspaceTaskDto = z.infer<typeof WorkspaceTaskDtoSchema>;
+type WorkspaceAttachmentDto = z.infer<typeof WorkspaceAttachmentDtoSchema>;
+type WorkspaceHistoryCommentDto = z.infer<typeof WorkspaceHistoryCommentDtoSchema>;
+
+async function fetchGuardedOptionalCollection<T>(
+  client: KyInstance,
+  path: string,
+  searchParams: Record<string, string>,
+  schema: z.ZodTypeAny
+): Promise<T[]> {
+  try {
+    const res = await fetchAllGuarded<T>({
+      fetchPage: (page) =>
+        fetchPaginated(
+          client.get(path, { searchParams: { ...searchParams, page: String(page) } }),
+          schema as z.ZodType<T>
+        ),
+      fetchUnpaginated: async () => {
+        const raw = await client
+          .get(path, {
+            searchParams,
+            headers: { 'x-disable-pagination': 'true' },
+          })
+          .json<unknown>();
+        return z.array(schema).parse(raw) as T[];
+      },
+    });
+    return res.items;
+  } catch (error) {
+    if (error instanceof HTTPError && (error.response.status === 403 || error.response.status === 404)) {
+      return [];
+    }
+    throw error;
+  }
+}
+
 export async function fetchStoryDetailBundle(
   client: KyInstance,
   meta: ProjectMetadataCacheEntry,
-  storyRef: number,
-  allStories?: readonly WorkspaceUserStoryDto[]
+  storyRef: number
 ): Promise<{ story: StoryDetail; metadata: StoryProjectMetadata }> {
   const { project } = meta;
   const rawStory = WorkspaceUserStoryDtoSchema.parse(
@@ -917,37 +1102,28 @@ export async function fetchStoryDetailBundle(
       .json<unknown>()
   );
 
-  const [tasksRaw, attachmentsRaw, historyRaw] = await Promise.all([
-    client
-      .get('tasks', {
-        searchParams: { user_story: String(rawStory.id) },
-        headers: { 'x-disable-pagination': 'true' },
-      })
-      .json<unknown>()
-      .catch(() => []),
-    client
-      .get('userstories/attachments', {
-        searchParams: {
-          object_id: String(rawStory.id),
-          project: String(project.id),
-        },
-        headers: { 'x-disable-pagination': 'true' },
-      })
-      .json<unknown>()
-      .catch(() => []),
-    client
-      .get(`history/userstory/${rawStory.id}`, {
-        searchParams: { type: 'comment' },
-      })
-      .json<unknown>()
-      .catch(() => []),
+  const [tasksData, attachmentsData, historyData] = await Promise.all([
+    fetchGuardedOptionalCollection<WorkspaceTaskDto>(
+      client,
+      'tasks',
+      { user_story: String(rawStory.id) },
+      WorkspaceTaskDtoSchema
+    ),
+    fetchGuardedOptionalCollection<WorkspaceAttachmentDto>(
+      client,
+      'userstories/attachments',
+      { object_id: String(rawStory.id), project: String(project.id) },
+      WorkspaceAttachmentDtoSchema
+    ),
+    fetchGuardedOptionalCollection<WorkspaceHistoryCommentDto>(
+      client,
+      `history/userstory/${rawStory.id}`,
+      { type: 'comment' },
+      WorkspaceHistoryCommentDtoSchema
+    ),
   ]);
 
-  const tasksParsed = z.array(WorkspaceTaskDtoSchema).safeParse(tasksRaw);
-  const attachmentsParsed = z.array(WorkspaceAttachmentDtoSchema).safeParse(attachmentsRaw);
-  const historyParsed = z.array(WorkspaceHistoryCommentDtoSchema).safeParse(historyRaw);
-
-  const tasks: StoryTask[] = (tasksParsed.success ? tasksParsed.data : []).map((tk) => ({
+  const tasks: StoryTask[] = tasksData.map((tk) => ({
     id: tk.id,
     ref: tk.ref,
     subject: tk.subject,
@@ -958,16 +1134,14 @@ export async function fetchStoryDetailBundle(
     version: tk.version,
   }));
 
-  const attachments: StoryAttachment[] = (
-    attachmentsParsed.success ? attachmentsParsed.data : []
-  ).map((att) => ({
+  const attachments: StoryAttachment[] = attachmentsData.map((att) => ({
     id: att.id,
     name: att.name,
     url: att.url,
     size: att.size ?? 0,
   }));
 
-  const comments: StoryComment[] = (historyParsed.success ? historyParsed.data : [])
+  const comments: StoryComment[] = historyData
     .filter(
       (entry) =>
         !entry.delete_comment_date &&
@@ -1045,11 +1219,7 @@ export async function fetchStoryDetailBundle(
       id: sw.id,
       name: sw.name,
     })),
-    references: (allStories ?? []).map((s) => ({
-      ref: s.ref,
-      subject: s.subject,
-      kind: 'us',
-    })),
+    references: [],
   };
 
   return { story, metadata };
@@ -1298,17 +1468,17 @@ export function createClientEpicsAdapter(
     },
 
     async fetchLatestEpic(epicId: number): Promise<Epic> {
-      const [rawEpic, linksRaw] = await Promise.all([
+      const relPath = buildRelatedUserStoriesPath(epicId).replace(/^\/api\/v1\//, '');
+      const [rawEpic, linksData] = await Promise.all([
         client.get(`epics/${epicId}`).json<unknown>(),
-        client
-          .get(`epics/${epicId}/related_userstories`, {
-            headers: { 'x-disable-pagination': 'true' },
-          })
-          .json<unknown>()
-          .catch(() => []),
+        fetchGuardedOptionalCollection<RelatedUserStoryLink>(
+          client,
+          relPath,
+          {},
+          RelatedUserStoryLinkSchema
+        ),
       ]);
-      const links = z.array(RelatedUserStoryLinkSchema).safeParse(linksRaw);
-      const storyIds = links.success ? links.data.map((l) => l.user_story) : [];
+      const storyIds = linksData.map((l) => l.user_story);
       return mapDtoToEpic(TaigaEpicDtoSchema.parse(rawEpic), storyIds);
     },
 

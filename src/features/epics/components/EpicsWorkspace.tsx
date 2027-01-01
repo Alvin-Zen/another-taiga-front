@@ -40,6 +40,9 @@ export interface EpicsWorkspaceProps {
   project: EpicsProject;
   initialEpics: Epic[];
   initialDensity?: EpicsDensity;
+  onDensityChange?: (density: EpicsDensity) => void;
+  embeddedInShell?: boolean;
+  activePeekRef?: number | null;
   adapter?: EpicsDataAdapter;
   showLocaleSwitch?: boolean;
 }
@@ -48,12 +51,15 @@ export function EpicsWorkspace({
   project,
   initialEpics,
   initialDensity = 'compact',
+  onDensityChange,
+  embeddedInShell = false,
+  activePeekRef,
   adapter,
   showLocaleSwitch = false,
 }: EpicsWorkspaceProps) {
   const { t, locale, setLanguage } = useI18n();
   const [epics, setEpics] = useState<Epic[]>(initialEpics);
-  const [density, setDensity] = useState<EpicsDensity>(initialDensity);
+  const [density, setDensityState] = useState<EpicsDensity>(initialDensity);
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [activeRef, setActiveRef] = useState<number | null>(initialEpics[0]?.ref ?? null);
@@ -80,8 +86,16 @@ export function EpicsWorkspace({
   }, [initialEpics]);
 
   useEffect(() => {
-    setDensity(initialDensity);
+    setDensityState(initialDensity);
   }, [initialDensity]);
+
+  const setDensity = useCallback(
+    (next: EpicsDensity) => {
+      setDensityState(next);
+      onDensityChange?.(next);
+    },
+    [onDensityChange]
+  );
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -262,11 +276,13 @@ export function EpicsWorkspace({
       if (formState.open || occConflict) return;
 
       const key = event.key.toLowerCase();
+      const isPeekOpen = activePeekRef !== null && activePeekRef !== undefined;
       if (key === 'escape') {
         if (openPicker) {
           setOpenPicker(null);
           return;
         }
+        if (isPeekOpen) return;
         if (isEditableTarget(event.target) || isOverlayTarget(event.target)) return;
         adapter?.onPeekChange?.(null);
         return;
@@ -291,6 +307,7 @@ export function EpicsWorkspace({
       const activeEpic = currentIdx >= 0 ? filteredEpics[currentIdx] : filteredEpics[0];
 
       if (key === 'j') {
+        if (isPeekOpen) return;
         event.preventDefault();
         const nextIdx = Math.min(filteredEpics.length - 1, currentIdx + 1);
         setActiveRef(filteredEpics[nextIdx].ref);
@@ -298,6 +315,7 @@ export function EpicsWorkspace({
       }
 
       if (key === 'k') {
+        if (isPeekOpen) return;
         event.preventDefault();
         const prevIdx = Math.max(0, currentIdx <= 0 ? 0 : currentIdx - 1);
         setActiveRef(filteredEpics[prevIdx].ref);
@@ -307,6 +325,7 @@ export function EpicsWorkspace({
       if (!activeEpic) return;
 
       if (key === ' ') {
+        if (isPeekOpen) return;
         if (isInteractiveActivatableTarget(event.target)) return;
         event.preventDefault();
         toggleExpand(activeEpic);
@@ -327,7 +346,7 @@ export function EpicsWorkspace({
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeRef, adapter, filteredEpics, formState.open, occConflict, openPicker, toggleExpand]);
+  }, [activePeekRef, activeRef, adapter, filteredEpics, formState.open, occConflict, openPicker, toggleExpand]);
 
   const conflictFields: OccConflictField[] = useMemo(() => {
     if (!occConflict) return [];
@@ -357,7 +376,11 @@ export function EpicsWorkspace({
       <header className="epics-toolbar">
         <div className="epics-toolbar-leading">
           <div className="epics-heading-group">
-            <h1 className="epics-title">{t('epics.title')}</h1>
+            {embeddedInShell ? (
+              <h2 className="epics-title">{t('epics.title')}</h2>
+            ) : (
+              <h1 className="epics-title">{t('epics.title')}</h1>
+            )}
             <p className="epics-subtitle">{t('epics.subtitle')}</p>
           </div>
         </div>
@@ -392,28 +415,30 @@ export function EpicsWorkspace({
             ))}
           </select>
 
-          <div
-            className="epics-segmented"
-            role="group"
-            aria-label={t('density.label')}
-          >
-            <button
-              type="button"
-              className="epics-segment-btn"
-              aria-pressed={density === 'compact'}
-              onClick={() => setDensity('compact')}
+          {!embeddedInShell && (
+            <div
+              className="epics-segmented"
+              role="group"
+              aria-label={t('density.label')}
             >
-              {t('density.compact')}
-            </button>
-            <button
-              type="button"
-              className="epics-segment-btn"
-              aria-pressed={density === 'comfortable'}
-              onClick={() => setDensity('comfortable')}
-            >
-              {t('density.comfortable')}
-            </button>
-          </div>
+              <button
+                type="button"
+                className="epics-segment-btn"
+                aria-pressed={density === 'compact'}
+                onClick={() => setDensity('compact')}
+              >
+                {t('density.compact')}
+              </button>
+              <button
+                type="button"
+                className="epics-segment-btn"
+                aria-pressed={density === 'comfortable'}
+                onClick={() => setDensity('comfortable')}
+              >
+                {t('density.comfortable')}
+              </button>
+            </div>
+          )}
 
           {showLocaleSwitch ? (
             <div className="epics-segmented" role="group" aria-label={t('language.label')}>

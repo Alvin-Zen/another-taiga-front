@@ -3,6 +3,8 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
+  useState,
   type ReactNode,
 } from 'react';
 import { useQueryClient, type QueryKey } from '@tanstack/react-query';
@@ -22,6 +24,7 @@ export interface WorkspaceRuntimeContextValue {
   apiClient: KyInstance;
   eventsClient: TaigaEventsClient | null;
   sessionId: string;
+  isHydratingUser: boolean;
 }
 
 const WorkspaceRuntimeContext = createContext<WorkspaceRuntimeContextValue | null>(null);
@@ -79,6 +82,31 @@ export function WorkspaceRuntimeProvider({
   } = useAuth();
 
   const sessionId = useMemo(() => getOrCreateSessionId(), []);
+  const eventsClientRef = useRef<TaigaEventsClient | null>(null);
+  const prevAuthenticatedRef = useRef<boolean>(isAuthenticated);
+  const prevUserIdRef = useRef<number | null>(session?.user?.id ?? null);
+  const [userHydrationSettledForToken, setUserHydrationSettledForToken] = useState<string | null>(
+    null
+  );
+
+  // Multi-user session hygiene: wipe cached private queries on logout or user identity change
+  useEffect(() => {
+    const wasAuth = prevAuthenticatedRef.current;
+    const prevUserId = prevUserIdRef.current;
+    const nextUserId = session?.user?.id ?? null;
+
+    const loggedOut = wasAuth && !isAuthenticated;
+    const switchedUser =
+      prevUserId !== null && nextUserId !== null && prevUserId !== nextUserId;
+
+    if (loggedOut || switchedUser) {
+      void queryClient.cancelQueries();
+      queryClient.clear();
+    }
+
+    prevAuthenticatedRef.current = isAuthenticated;
+    prevUserIdRef.current = nextUserId;
+  }, [isAuthenticated, queryClient, session?.user?.id]);
 
   const apiClient = useMemo(
     () =>
@@ -89,17 +117,25 @@ export function WorkspaceRuntimeProvider({
         getRefreshToken: getLatestRefreshToken,
         onTokensRefreshed: (tokens) => {
           updateTokens(tokens);
+          eventsClientRef.current?.refreshAuth();
         },
         onAuthExpired: () => {
+          void queryClient.cancelQueries();
+          queryClient.clear();
           logout();
         },
       }),
-    [config, sessionId, getLatestAuthToken, getLatestRefreshToken, updateTokens, logout]
+    [config, sessionId, getLatestAuthToken, getLatestRefreshToken, updateTokens, queryClient, logout]
   );
+
+  const activeToken = session?.authToken ?? null;
+  const needsUserHydration = Boolean(isAuthenticated && activeToken && !session?.user);
+  const isHydratingUser =
+    needsUserHydration && userHydrationSettledForToken !== activeToken;
 
   // Hydrate /users/me when upgrading a same-origin token session that lacked cached user metadata
   useEffect(() => {
-    if (!isAuthenticated || session?.user) {
+    if (!isAuthenticated || !activeToken || session?.user) {
       return undefined;
     }
     let cancelled = false;
@@ -109,24 +145,30 @@ export function WorkspaceRuntimeProvider({
       .then((raw) => {
         if (cancelled) return;
         const parsed = UserSchema.safeParse(raw);
-        if (!parsed.success) return;
-        const u = parsed.data;
-        updateUser({
-          id: u.id,
-          username: u.username,
-          fullName: u.full_name_display ?? u.full_name ?? u.username,
-          email: u.email,
-          photo: u.photo ?? null,
-          lang: u.lang,
-        });
+        if (parsed.success) {
+          const u = parsed.data;
+          updateUser({
+            id: u.id,
+            username: u.username,
+            fullName: u.full_name_display ?? u.full_name ?? u.username,
+            email: u.email,
+            photo: u.photo ?? null,
+            lang: u.lang,
+          });
+        }
       })
       .catch(() => {
-        // Non-fatal: individual queries will handle 401/refresh lifecycle.
+        // Non-fatal: mark hydration settled so workspace queries proceed with fallback.
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setUserHydrationSettledForToken(activeToken);
+        }
       });
     return () => {
       cancelled = true;
     };
-  }, [apiClient, isAuthenticated, session?.user, updateUser]);
+  }, [activeToken, apiClient, isAuthenticated, session?.user, updateUser]);
 
   const eventsClient = useMemo(() => {
     if (!config.eventsUrl || !config.eventsUrl.trim()) {
@@ -138,6 +180,10 @@ export function WorkspaceRuntimeProvider({
       getAuthToken: getLatestAuthToken,
     });
   }, [config, sessionId, getLatestAuthToken]);
+
+  useEffect(() => {
+    eventsClientRef.current = eventsClient;
+  }, [eventsClient]);
 
   useEffect(() => {
     if (!eventsClient) {
@@ -167,8 +213,9 @@ export function WorkspaceRuntimeProvider({
       apiClient,
       eventsClient,
       sessionId,
+      isHydratingUser,
     }),
-    [apiClient, eventsClient, sessionId]
+    [apiClient, eventsClient, sessionId, isHydratingUser]
   );
 
   return (
@@ -180,6 +227,10 @@ export function WorkspaceRuntimeProvider({
 
 export function useWorkspaceApiClient(): KyInstance | undefined {
   return useContext(WorkspaceRuntimeContext)?.apiClient;
+}
+
+export function useIsHydratingWorkspaceUser(): boolean {
+  return useContext(WorkspaceRuntimeContext)?.isHydratingUser ?? false;
 }
 
 export function useRequiredWorkspaceApiClient(): KyInstance {

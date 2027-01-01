@@ -8,6 +8,7 @@ import {
   Settings2,
   X,
 } from 'lucide-react';
+import { isInsideModalOrMenuRole } from '../../command-palette/activeStoryTarget';
 import { calculateRoleCapacityBreakdown } from '../capacity';
 import {
   isTextInputTarget,
@@ -41,7 +42,11 @@ export interface BacklogWorkspaceProps {
   initialStories: BacklogStory[];
   initialMilestones: BacklogMilestone[];
   defaultViewMode?: BacklogViewMode;
+  viewMode?: BacklogViewMode;
+  onViewModeChange?: (nextMode: BacklogViewMode) => void;
   defaultDensity?: BacklogDensity;
+  onDensityChange?: (nextDensity: BacklogDensity) => void;
+  embeddedInShell?: boolean;
   defaultTargetMilestoneId?: number | null;
   debounceOrderMs?: number;
   adapter?: BacklogDataAdapter;
@@ -119,7 +124,11 @@ export function BacklogWorkspace({
   initialStories,
   initialMilestones,
   defaultViewMode = 'split',
+  viewMode: controlledViewMode,
+  onViewModeChange,
   defaultDensity = 'compact',
+  onDensityChange,
+  embeddedInShell = false,
   defaultTargetMilestoneId,
   debounceOrderMs = 200,
   adapter,
@@ -131,8 +140,10 @@ export function BacklogWorkspace({
 }: BacklogWorkspaceProps) {
   const [stories, setStories] = useState<BacklogStory[]>(initialStories);
   const [milestones, setMilestones] = useState<BacklogMilestone[]>(initialMilestones);
-  const [viewMode, setViewMode] = useState<BacklogViewMode>(defaultViewMode);
-  const [density, setDensity] = useState<BacklogDensity>(defaultDensity);
+  const [viewMode, setViewModeState] = useState<BacklogViewMode>(
+    controlledViewMode ?? defaultViewMode
+  );
+  const [density, setDensityState] = useState<BacklogDensity>(defaultDensity);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedIds, setSelectedIds] = useState<Set<number>>(() => new Set());
   const [hoveredRef, setHoveredRef] = useState<number | null>(null);
@@ -182,8 +193,30 @@ export function BacklogWorkspace({
   }, [initialMilestones]);
 
   useEffect(() => {
-    setDensity(defaultDensity);
+    setDensityState(defaultDensity);
   }, [defaultDensity]);
+
+  useEffect(() => {
+    if (controlledViewMode !== undefined) {
+      setViewModeState(controlledViewMode);
+    }
+  }, [controlledViewMode]);
+
+  const setViewMode = useCallback(
+    (nextMode: BacklogViewMode) => {
+      setViewModeState(nextMode);
+      onViewModeChange?.(nextMode);
+    },
+    [onViewModeChange]
+  );
+
+  const handleToggleDensity = useCallback(() => {
+    setDensityState((prev) => {
+      const next = prev === 'compact' ? 'comfortable' : 'compact';
+      onDensityChange?.(next);
+      return next;
+    });
+  }, [onDensityChange]);
 
   const announce = useCallback((message: string) => {
     setAnnouncement('');
@@ -605,10 +638,13 @@ export function BacklogWorkspace({
   // Global keyboard shortcuts with 100% input / CodeMirror `.cm-editor` silent bypass
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (event.isComposing || event.defaultPrevented) return;
       if (isTextInputTarget(event.target)) return;
       if (createDialogOpen || milestoneDialogState.open || activePicker) return;
+      if (isInsideModalOrMenuRole(event.target)) return;
 
       const key = event.key;
+      const isPeekOpen = activePeekRef !== null && activePeekRef !== undefined;
 
       // Single-key/chord keyboard reordering alternative (WCAG 2.5.7 / ADR-0001 §4.1)
       if (event.altKey && !event.metaKey && !event.ctrlKey) {
@@ -626,6 +662,7 @@ export function BacklogWorkspace({
       if (event.metaKey || event.ctrlKey) return;
 
       if (key === 'j' || key === 'J') {
+        if (isPeekOpen) return;
         if (visibleOrderedStories.length === 0) return;
         event.preventDefault();
         const currentIdx = visibleOrderedStories.findIndex(
@@ -641,6 +678,7 @@ export function BacklogWorkspace({
       }
 
       if (key === 'k' || key === 'K') {
+        if (isPeekOpen) return;
         if (visibleOrderedStories.length === 0) return;
         event.preventDefault();
         const currentIdx = visibleOrderedStories.findIndex(
@@ -653,6 +691,7 @@ export function BacklogWorkspace({
       }
 
       if (key === 'f' || key === 'F' || key === '/') {
+        if (embeddedInShell) return;
         event.preventDefault();
         searchInputRef.current?.focus();
         return;
@@ -678,6 +717,7 @@ export function BacklogWorkspace({
       if (activeRef === null) return;
 
       if (key === ' ' || key === 'Enter') {
+        if (isPeekOpen && key === ' ') return;
         const el = event.target as HTMLElement | null;
         if (
           el &&
@@ -703,6 +743,8 @@ export function BacklogWorkspace({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
+    activePeekRef,
+    embeddedInShell,
     stories,
     visibleOrderedStories,
     focusedRef,
@@ -766,47 +808,49 @@ export function BacklogWorkspace({
             </button>
           </div>
 
-          <div className="backlog-search-wrap">
-            <Search
-              size={14}
-              strokeWidth={1.5}
-              absoluteStrokeWidth
-              className="backlog-search-icon"
-              aria-hidden="true"
-            />
-            <input
-              ref={searchInputRef}
-              type="search"
-              aria-label="Filter stories"
-              className="backlog-search-input"
-              placeholder="Filter stories (/)"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                className="backlog-search-clear"
-                aria-label="Clear filter"
-                onClick={() => setSearchQuery('')}
-              >
-                <X size={12} strokeWidth={1.5} absoluteStrokeWidth aria-hidden="true" />
-              </button>
-            )}
-          </div>
+          {!embeddedInShell && (
+            <div className="backlog-search-wrap">
+              <Search
+                size={14}
+                strokeWidth={1.5}
+                absoluteStrokeWidth
+                className="backlog-search-icon"
+                aria-hidden="true"
+              />
+              <input
+                ref={searchInputRef}
+                type="search"
+                aria-label="Filter stories"
+                className="backlog-search-input"
+                placeholder="Filter stories (/)"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  className="backlog-search-clear"
+                  aria-label="Clear filter"
+                  onClick={() => setSearchQuery('')}
+                >
+                  <X size={12} strokeWidth={1.5} absoluteStrokeWidth aria-hidden="true" />
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
         <div className="backlog-toolbar-group">
-          <button
-            type="button"
-            className="backlog-btn"
-            aria-label={`Switch row density (current: ${density})`}
-            onClick={() =>
-              setDensity((prev) => (prev === 'compact' ? 'comfortable' : 'compact'))
-            }
-          >
-            {density === 'compact' ? 'Compact 32px' : 'Comfortable 40px'}
-          </button>
+          {!embeddedInShell && (
+            <button
+              type="button"
+              className="backlog-btn"
+              aria-label={`Switch row density (current: ${density})`}
+              onClick={handleToggleDensity}
+            >
+              {density === 'compact' ? 'Compact 32px' : 'Comfortable 40px'}
+            </button>
+          )}
 
           <button
             type="button"

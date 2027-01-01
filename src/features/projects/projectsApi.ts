@@ -1,5 +1,6 @@
 import ky, { type KyInstance } from 'ky';
 import { z } from 'zod';
+import { fetchAllGuarded, fetchPaginated } from '../../api';
 import { deriveLegacyOrigin, normalizeApiBaseUrl } from '../auth/authApi';
 import {
   ProjectDetailSchema,
@@ -24,15 +25,35 @@ export async function fetchProjectsList(
   if (memberId && Number.isFinite(memberId)) {
     searchParams.member = String(memberId);
   }
-  const raw = apiClient
-    ? await apiClient.get('projects', { searchParams }).json<unknown>()
-    : await ky
-        .get(`${normalizeApiBaseUrl(apiBaseUrl)}/projects`, {
-          headers: buildAuthHeaders(authToken),
-          searchParams,
-          timeout: 15_000,
-        })
-        .json<unknown>();
+  if (apiClient) {
+    const guarded = await fetchAllGuarded<ProjectSummary>({
+      fetchPage: (page) =>
+        fetchPaginated(
+          apiClient.get('projects', {
+            searchParams: { ...searchParams, page: String(page) },
+          }),
+          ProjectSummarySchema as unknown as z.ZodType<ProjectSummary>
+        ),
+      fetchUnpaginated: async () => {
+        const raw = await apiClient
+          .get('projects', {
+            searchParams,
+            headers: { 'x-disable-pagination': 'true' },
+          })
+          .json<unknown>();
+        return z.array(ProjectSummarySchema).parse(raw);
+      },
+    });
+    return guarded.items;
+  }
+
+  const raw = await ky
+    .get(`${normalizeApiBaseUrl(apiBaseUrl)}/projects`, {
+      headers: buildAuthHeaders(authToken),
+      searchParams,
+      timeout: 15_000,
+    })
+    .json<unknown>();
   return z.array(ProjectSummarySchema).parse(raw);
 }
 

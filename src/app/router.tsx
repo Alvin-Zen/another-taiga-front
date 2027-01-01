@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   createRootRoute,
   createRoute,
@@ -16,7 +16,7 @@ import { Plus, Search } from 'lucide-react';
 import { Button, Icon } from '../components/ui';
 import type { RuntimeConfig } from '../config/runtimeConfig';
 import { LoginPage, useAuth } from '../features/auth';
-import { StoryCreateDialog } from '../features/backlog';
+import { StoryCreateDialog, type BacklogViewMode } from '../features/backlog';
 import {
   CommandPalette,
   formatModKLabel,
@@ -47,6 +47,7 @@ import {
   fetchProjectMilestones,
   fetchProjectUserStories,
   mapToBacklogData,
+  useIsHydratingWorkspaceUser,
   useProjectRealtimeSubscription,
   useWorkspaceApiClient,
 } from '../features/workspace';
@@ -128,6 +129,7 @@ export function createAppRouter({ config, history }: AppRouterDeps) {
     const navigate = useNavigate();
     const queryClient = useQueryClient();
     const apiClient = useWorkspaceApiClient();
+    const isHydratingUser = useIsHydratingWorkspaceUser();
     const { session, isAuthenticated, logout } = useAuth();
     const { density, setDensity, theme, setTheme, toggleLanguage } = usePreferences();
     const { locale, effectiveLanguage } = useEffectiveLocale(config);
@@ -153,7 +155,7 @@ export function createAppRouter({ config, history }: AppRouterDeps) {
       apiBaseUrl: config.api,
       authToken: session?.authToken,
       memberId: session?.user?.id,
-      enabled: Boolean(session?.authToken),
+      enabled: Boolean(session?.authToken && !isHydratingUser),
       apiClient,
     });
 
@@ -192,6 +194,37 @@ export function createAppRouter({ config, history }: AppRouterDeps) {
       queryFn: () => fetchProjectMilestones(apiClient!, projectId!),
       enabled: Boolean(apiClient && typeof projectId === 'number' && createStoryOpen),
       staleTime: 60_000,
+    });
+
+    const createStoriesMutation = useMutation({
+      mutationFn: async ({
+        titles,
+        statusId,
+        milestoneId,
+      }: {
+        titles: string[];
+        statusId: number | undefined;
+        milestoneId: number | null;
+      }) => {
+        if (!apiClient || !projectQuery.data) return;
+        const bulkText = titles.map((line) => line.trim()).filter(Boolean).join('\n');
+        if (!bulkText) return;
+        await bulkCreateWorkspaceStories(apiClient, {
+          project_id: projectQuery.data.project.id,
+          status_id: statusId,
+          milestone_id: milestoneId,
+          bulk_stories: bulkText,
+        });
+      },
+      onSuccess: () => {
+        if (!projectQuery.data) return;
+        void queryClient.invalidateQueries({
+          queryKey: ['workspace', 'userstories', projectQuery.data.project.id],
+        });
+        void queryClient.invalidateQueries({
+          queryKey: ['userstories', 'filters_data'],
+        });
+      },
     });
 
     const legacyUrl = buildLegacyTaigaUrl(config.api, currentPathWithSearch, config.legacyUrl);
@@ -265,6 +298,18 @@ export function createAppRouter({ config, history }: AppRouterDeps) {
       [navigate, projectSlug]
     );
 
+    const handleTogglePalette = useCallback(() => {
+      setPaletteOpen((prev) => !prev);
+    }, []);
+
+    const handleToggleHelp = useCallback(() => {
+      setShortcutsHelpOpen((prev) => !prev);
+    }, []);
+
+    const handleOpenCreateStory = useCallback(() => {
+      setCreateStoryOpen(true);
+    }, []);
+
     const focusFilterInput = useCallback(() => {
       if (typeof document === 'undefined') return;
       const filterInput = document.querySelector<HTMLInputElement>(
@@ -273,18 +318,20 @@ export function createAppRouter({ config, history }: AppRouterDeps) {
       filterInput?.focus();
     }, []);
 
+    // Only Kanban delegates `C` to the shell dialog; Backlog & Epics own their view-specific `C` dialogs.
+    const canShellCreateStory = activeView === 'kanban' && Boolean(projectQuery.data);
+    // Kanban & Backlog delegate `F`/`/` to the unified topbar filter; Epics owns its epic-level filter.
+    const canShellFocusFilter = activeView === 'kanban' || activeView === 'backlog';
+
     useGlobalShortcuts({
       enabled: Boolean(projectSlug),
       isPaletteOpen: paletteOpen,
       isHelpOpen: shortcutsHelpOpen,
       isPeekOpen: peekRef !== null,
-      onTogglePalette: () => setPaletteOpen((prev) => !prev),
-      onToggleHelp: () => setShortcutsHelpOpen((prev) => !prev),
-      onCreateStory: projectQuery.data ? () => setCreateStoryOpen(true) : undefined,
-      onFocusFilter:
-        activeView === 'kanban' || activeView === 'backlog' || activeView === 'epics'
-          ? focusFilterInput
-          : undefined,
+      onTogglePalette: handleTogglePalette,
+      onToggleHelp: handleToggleHelp,
+      onCreateStory: canShellCreateStory ? handleOpenCreateStory : undefined,
+      onFocusFilter: canShellFocusFilter ? focusFilterInput : undefined,
     });
 
     const commandStories = useMemo<CommandStoryItem[]>(() => {
@@ -346,6 +393,8 @@ export function createAppRouter({ config, history }: AppRouterDeps) {
         : undefined;
 
     const modKLabel = formatModKLabel();
+    const paletteTriggerLabel =
+      locale === 'zh' ? `打开命令面板 (${modKLabel})` : `Command Palette (${modKLabel})`;
 
     return (
       <>
@@ -379,17 +428,17 @@ export function createAppRouter({ config, history }: AppRouterDeps) {
                   size="sm"
                   onClick={() => setPaletteOpen(true)}
                   leadingIcon={<Icon icon={Search} size={13} textWeight={500} />}
-                  aria-label={`Command Palette (${modKLabel})`}
-                  title={`Command Palette (${modKLabel})`}
+                  aria-label={paletteTriggerLabel}
+                  title={paletteTriggerLabel}
                 >
                   <span className="tabular-nums">{modKLabel}</span>
                 </Button>
-                {(activeView === 'kanban' || activeView === 'backlog') && projectQuery.data && (
+                {activeView === 'kanban' && projectQuery.data && (
                   <Button
                     type="button"
                     variant="primary"
                     size="sm"
-                    onClick={() => setCreateStoryOpen(true)}
+                    onClick={handleOpenCreateStory}
                     leadingIcon={<Icon icon={Plus} size={13} textWeight={600} />}
                     aria-label={locale === 'zh' ? '新建用户故事 (C)' : 'New user story (C)'}
                     title={locale === 'zh' ? '新建用户故事 (C)' : 'New user story (C)'}
@@ -497,7 +546,7 @@ export function createAppRouter({ config, history }: AppRouterDeps) {
           onOpenLegacy={(url) => {
             window.open(url, '_blank', 'noopener,noreferrer');
           }}
-          onCreateStory={projectQuery.data ? () => setCreateStoryOpen(true) : undefined}
+          onCreateStory={projectQuery.data ? handleOpenCreateStory : undefined}
           onOpenShortcutsHelp={() => setShortcutsHelpOpen(true)}
         />
 
@@ -510,22 +559,7 @@ export function createAppRouter({ config, history }: AppRouterDeps) {
             statuses={createDialogCatalog.backlogProject.statuses}
             milestones={createDialogCatalog.milestones}
             defaultMilestoneId={null}
-            onCreate={async ({ titles, statusId, milestoneId }) => {
-              const bulkText = titles.map((line) => line.trim()).filter(Boolean).join('\n');
-              if (!bulkText) return;
-              await bulkCreateWorkspaceStories(apiClient, {
-                project_id: projectQuery.data.project.id,
-                status_id: statusId,
-                milestone_id: milestoneId,
-                bulk_stories: bulkText,
-              });
-              void queryClient.invalidateQueries({
-                queryKey: ['workspace', 'userstories', projectQuery.data.project.id],
-              });
-              void queryClient.invalidateQueries({
-                queryKey: ['userstories', 'filters_data'],
-              });
-            }}
+            onCreate={(payload) => createStoriesMutation.mutateAsync(payload)}
           />
         )}
       </>
@@ -538,13 +572,14 @@ export function createAppRouter({ config, history }: AppRouterDeps) {
     component: function IndexRouteComponent() {
       const { session, isAuthenticated, logout } = useAuth();
       const apiClient = useWorkspaceApiClient();
+      const isHydratingUser = useIsHydratingWorkspaceUser();
       const navigate = useNavigate();
       const { locale } = useEffectiveLocale(config);
       const projectsQuery = useProjects({
         apiBaseUrl: config.api,
         authToken: session?.authToken,
         memberId: session?.user?.id,
-        enabled: isAuthenticated,
+        enabled: Boolean(isAuthenticated && !isHydratingUser),
         apiClient,
       });
 
@@ -555,17 +590,18 @@ export function createAppRouter({ config, history }: AppRouterDeps) {
           void navigate({ to: '/login', search: { next: '/' }, replace: true });
           return;
         }
-        const preferred =
-          projectsQuery.data?.find((p) => p.slug === 'another-taiga-front') ??
-          projectsQuery.data?.[0];
-        if (preferred) {
+        if (isHydratingUser) {
+          return;
+        }
+        const firstProject = projectsQuery.data?.[0];
+        if (firstProject) {
           void navigate({
             to: '/project/$projectSlug/kanban',
-            params: { projectSlug: preferred.slug },
+            params: { projectSlug: firstProject.slug },
             replace: true,
           });
         }
-      }, [isAuthenticated, navigate, projectsQuery.data]);
+      }, [isAuthenticated, isHydratingUser, navigate, projectsQuery.data]);
 
       const legacyUrl = buildLegacyTaigaUrl(config.api, '/', config.legacyUrl);
 
@@ -594,7 +630,7 @@ export function createAppRouter({ config, history }: AppRouterDeps) {
           <section className="shell-stage-stub" aria-labelledby="home-heading">
             <div className="shell-stub-card surface-bordered">
               <h1 id="home-heading" className="shell-stub-title">
-                {projectsQuery.isPending
+                {isHydratingUser || projectsQuery.isPending
                   ? locale === 'zh'
                     ? '正在加载工作区…'
                     : 'Loading workspace…'
@@ -731,6 +767,19 @@ export function createAppRouter({ config, history }: AppRouterDeps) {
         [navigate]
       );
 
+      const handleChangeViewMode = useCallback(
+        (nextMode: BacklogViewMode) => {
+          void navigate({
+            search: (prev: WorkspaceSearch) => ({
+              ...prev,
+              mode: nextMode === 'single' ? 'list' : 'split',
+            }),
+            replace: true,
+          } as never);
+        },
+        [navigate]
+      );
+
       return (
         <ProjectShellLayout
           activeView="backlog"
@@ -753,6 +802,7 @@ export function createAppRouter({ config, history }: AppRouterDeps) {
             activePeekRef={peekRef}
             onTogglePeek={handleTogglePeek}
             onVisibleStoryRefsChange={setVisibleRefs}
+            onChangeViewMode={handleChangeViewMode}
           />
         </ProjectShellLayout>
       );
@@ -859,6 +909,10 @@ export function createAppRouter({ config, history }: AppRouterDeps) {
             storyRef={Number.isFinite(parsedRef) ? parsedRef : 0}
             projectMeta={projectQuery.data}
             isProjectLoading={projectQuery.isPending}
+            projectError={projectQuery.error}
+            onRetryProject={() => {
+              void projectQuery.refetch();
+            }}
             legacyUrl={legacyUrl}
             onBack={() => {
               void navigate({

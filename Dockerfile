@@ -12,6 +12,11 @@ RUN npm run build
 
 FROM nginx:1.27-alpine-slim AS runtime
 
+LABEL org.opencontainers.image.title="another-taiga-front" \
+      org.opencontainers.image.description="Clean-room, zero-backend-intrusion modern frontend replacement for Taiga 6" \
+      org.opencontainers.image.source="https://github.com/Alvin-Zen/another-taiga-front" \
+      org.opencontainers.image.licenses="MIT"
+
 # Install gettext-envsubst only (keeps compressed image well below 25 MB budget)
 RUN apk add --no-cache gettext-envsubst
 

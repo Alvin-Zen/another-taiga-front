@@ -12,8 +12,10 @@ import {
   mapToBacklogData,
   mapToEpicsData,
   mapToKanbanData,
+  patchKanbanStoryQuick,
   WorkspaceUserStoryDtoSchema,
 } from './workspaceApi';
+import { OccConflictError } from '../story-detail';
 
 const sampleProject = ProjectDetailSchema.parse({
   id: 3,
@@ -199,7 +201,66 @@ describe('workspace production integration & Taiga 6 wire adapters', () => {
     });
   });
 
-  it('mounts real KanbanBoard, PeekDock StoryDetailPanel, BacklogWorkspace, and EpicsWorkspace across routes', async () => {
+  it('auto-rebases disjoint quick-patch OCC conflicts and rejects overlapping same-field OCC conflicts', async () => {
+    const meta = buildProjectMetadataDictionary(sampleProject);
+    const kanban = mapToKanbanData(meta, sampleStories, [], []);
+    const card = kanban.stories[0]!;
+
+    // Case 1: Diverging same-field conflict (teammate moved status 18 -> 21 while we set 17)
+    const conflictClient = ky.create({
+      prefix: 'https://taiga.local/api/v1',
+      fetch: async (input, init) => {
+        const req = input instanceof Request ? input : new Request(input, init);
+        if (req.method === 'PATCH') {
+          return new Response(JSON.stringify({ version: ['Version mismatch'] }), {
+            status: 400,
+            headers: { 'Content-Type': 'application/json' },
+          });
+        }
+        return new Response(
+          JSON.stringify({ ...sampleStories[0], status: 21, version: 8 }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      },
+    });
+
+    await expect(
+      patchKanbanStoryQuick(conflictClient, meta, card, sampleStories[0], { statusId: 17 })
+    ).rejects.toBeInstanceOf(OccConflictError);
+
+    // Case 2: Disjoint-field conflict (teammate edited subject at v8; we change statusId)
+    let patchCalls = 0;
+    const rebaseClient = ky.create({
+      prefix: 'https://taiga.local/api/v1',
+      fetch: async (input, init) => {
+        const req = input instanceof Request ? input : new Request(input, init);
+        if (req.method === 'PATCH') {
+          patchCalls += 1;
+          if (patchCalls === 1) {
+            return new Response(JSON.stringify({ version: ['Version mismatch'] }), {
+              status: 400,
+              headers: { 'Content-Type': 'application/json' },
+            });
+          }
+          return new Response(
+            JSON.stringify({ ...sampleStories[0], subject: 'Updated title', status: 17, version: 9 }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+        return new Response(
+          JSON.stringify({ ...sampleStories[0], subject: 'Updated title', version: 8 }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      },
+    });
+
+    await expect(
+      patchKanbanStoryQuick(rebaseClient, meta, card, sampleStories[0], { statusId: 17 })
+    ).resolves.toBeUndefined();
+    expect(patchCalls).toBe(2);
+  });
+
+  it('mounts real KanbanBoard, PeekDock StoryDetailPanel (closing cleanly on Space), BacklogWorkspace, and EpicsWorkspace across routes', async () => {
     window.localStorage.setItem(
       'atf.auth.session',
       JSON.stringify({
@@ -289,6 +350,14 @@ describe('workspace production integration & Taiga 6 wire adapters', () => {
       expect(screen.getAllByText('/conf.json 零重编译容器加载器').length).toBeGreaterThanOrEqual(2);
     });
     expect(screen.getByRole('complementary', { name: '侧边预览窗格 #4' })).toBeInTheDocument();
+
+    // Pressing Space while PeekDock is open closes it once without KanbanBoard re-opening it
+    fireEvent.keyDown(window, { key: ' ' });
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('complementary', { name: '侧边预览窗格 #4' })
+      ).not.toBeInTheDocument();
+    });
 
     // Switch to Backlog via topbar view tab
     fireEvent.click(screen.getAllByRole('button', { name: '待办池' })[0]!);

@@ -1,5 +1,6 @@
 export {
   WorkspaceRuntimeProvider,
+  useIsHydratingWorkspaceUser,
   useProjectRealtimeSubscription,
   useRequiredWorkspaceApiClient,
   useWorkspaceApiClient,
