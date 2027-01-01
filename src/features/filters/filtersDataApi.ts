@@ -72,16 +72,23 @@ export const FilterMilestoneOptionSchema = z.object({
   closed: z.boolean().optional(),
 });
 
+const nullableFilterArray = <T extends z.ZodTypeAny>(item: T) =>
+  z
+    .array(item)
+    .nullable()
+    .optional()
+    .transform((value): z.output<T>[] => value ?? []);
+
 /**
  * Zod schema for Taiga 6 `GET /api/v1/userstories/filters_data?project=<id>`.
- * Tolerates optional/missing fields across Taiga 6 minor versions.
+ * Tolerates optional/missing/null fields across Taiga 6 minor versions.
  */
 export const UserStoryFiltersDataSchema = z.object({
-  statuses: z.array(FilterStatusOptionSchema).default([]),
-  assigned_to: z.array(FilterAssigneeOptionSchema).default([]),
-  epics: z.array(FilterEpicOptionSchema).default([]),
-  swimlanes: z.array(FilterSwimlaneOptionSchema).default([]),
-  milestones: z.array(FilterMilestoneOptionSchema).default([]),
+  statuses: nullableFilterArray(FilterStatusOptionSchema),
+  assigned_to: nullableFilterArray(FilterAssigneeOptionSchema),
+  epics: nullableFilterArray(FilterEpicOptionSchema),
+  swimlanes: nullableFilterArray(FilterSwimlaneOptionSchema),
+  milestones: nullableFilterArray(FilterMilestoneOptionSchema),
 });
 
 export type FilterStatusOption = z.infer<typeof FilterStatusOptionSchema>;

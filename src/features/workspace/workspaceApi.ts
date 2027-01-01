@@ -77,7 +77,11 @@ export const WorkspaceUserStoryDtoSchema = z
     ref: z.number().int(),
     project: z.number().int().optional(),
     subject: z.string(),
-    description: z.string().optional().default(''),
+    description: z
+      .string()
+      .nullable()
+      .optional()
+      .transform((value) => value ?? ''),
     status: z.number().int(),
     status_extra_info: z
       .object({
@@ -93,7 +97,11 @@ export const WorkspaceUserStoryDtoSchema = z
     backlog_order: z.number().optional().default(0),
     sprint_order: z.number().optional().default(0),
     assigned_to: z.number().int().nullable().optional().default(null),
-    points: z.record(z.string(), z.number().int().nullable()).optional().default({}),
+    points: z
+      .record(z.string(), z.number().int().nullable())
+      .nullable()
+      .optional()
+      .transform((value) => value ?? {}),
     total_points: z.number().nullable().optional().default(null),
     epics: z.array(StoryEpicRefSchema).nullable().optional().default([]),
     tags: z
@@ -102,7 +110,11 @@ export const WorkspaceUserStoryDtoSchema = z
       .optional()
       .default([]),
     is_blocked: z.boolean().optional().default(false),
-    blocked_note: z.string().optional().default(''),
+    blocked_note: z
+      .string()
+      .nullable()
+      .optional()
+      .transform((value) => value ?? ''),
     is_closed: z.boolean().optional().default(false),
     version: z.number().int().default(1),
   })

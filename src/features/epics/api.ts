@@ -12,8 +12,16 @@ export const TaigaEpicDtoSchema = z.object({
   id: z.number().int(),
   ref: z.number().int(),
   subject: z.string(),
-  description: z.string().default(''),
-  color: z.string().default('#5b7cfa'),
+  description: z
+    .string()
+    .nullable()
+    .optional()
+    .transform((value) => value ?? ''),
+  color: z
+    .string()
+    .nullable()
+    .optional()
+    .transform((value) => value ?? '#5b7cfa'),
   status: z.number().int(),
   assigned_to: z.number().int().nullable().default(null),
   project: z.number().int(),
