@@ -104,6 +104,22 @@ export function StoryDetailPanel({
     [metadata.roles]
   );
 
+  const pointOptions = useMemo(() => {
+    let seenQuestion = false;
+    return metadata.points.filter((point) => {
+      if (point.name.trim() === '?') {
+        if (seenQuestion) return false;
+        seenQuestion = true;
+      }
+      return true;
+    });
+  }, [metadata.points]);
+
+  const unsetPointOption = useMemo(
+    () => pointOptions.find((point) => point.name.trim() === '?') ?? null,
+    [pointOptions]
+  );
+
   const totalPoints = useMemo(() => {
     const pointValues = new Map<number, number | null>(
       metadata.points.map((point) => [point.id, point.value])
@@ -318,7 +334,7 @@ export function StoryDetailPanel({
           <Button
             size="sm"
             variant="primary"
-            disabled={isSaving}
+            disabled={!isDirty || isSaving}
             onClick={() => void handleSave()}
           >
             {isSaving ? t('storyDetail.saving') : t('common.save')}
@@ -663,7 +679,9 @@ export function StoryDetailPanel({
                         value={
                           draft.points[String(role.id)] === null ||
                           draft.points[String(role.id)] === undefined
-                            ? ''
+                            ? unsetPointOption
+                              ? String(unsetPointOption.id)
+                              : ''
                             : String(draft.points[String(role.id)])
                         }
                         onChange={(event) => {
@@ -677,8 +695,8 @@ export function StoryDetailPanel({
                           }));
                         }}
                       >
-                        <option value="">?</option>
-                        {metadata.points.map((point) => (
+                        {!unsetPointOption ? <option value="">?</option> : null}
+                        {pointOptions.map((point) => (
                           <option key={point.id} value={point.id}>
                             {point.name}
                           </option>
