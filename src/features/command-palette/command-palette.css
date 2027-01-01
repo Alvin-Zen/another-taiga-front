@@ -187,9 +187,15 @@
   border: 0;
   background: transparent;
   color: inherit;
-  font-size: 0.9375rem;
+  font-size: 1rem;
   line-height: 1.4;
   outline: none;
+}
+
+@media (min-width: 640px) {
+  .cp-input {
+    font-size: 0.9375rem;
+  }
 }
 
 .cp-input::placeholder {
@@ -243,6 +249,21 @@
 
 .cp-item[data-selected='true'] {
   background-color: var(--surface-hover, oklch(0 0 0 / 0.06));
+  outline: 2px solid var(--focus-ring, oklch(0.55 0.2 255));
+  outline-offset: -2px;
+}
+
+.cp-item:focus-visible {
+  outline: 2px solid var(--focus-ring, oklch(0.55 0.2 255));
+  outline-offset: -2px;
+}
+
+@media (forced-colors: active) {
+  .cp-item[data-selected='true'],
+  .cp-item:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
 }
 
 [data-theme='dark'] .cp-item[data-selected='true'] {
