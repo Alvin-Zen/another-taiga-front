@@ -62,12 +62,32 @@ export const ProjectMemberSchema = z
   })
   .passthrough();
 
+const nullableStringDefaultEmpty = z
+  .string()
+  .nullable()
+  .optional()
+  .transform((value) => value ?? '');
+
+const nullableOptionalArray = <T extends z.ZodTypeAny>(item: T) =>
+  z
+    .array(item)
+    .nullable()
+    .optional()
+    .transform((value): z.output<T>[] | undefined => value ?? undefined);
+
+const nullableDefaultEmptyArray = <T extends z.ZodTypeAny>(item: T) =>
+  z
+    .array(item)
+    .nullable()
+    .optional()
+    .transform((value): z.output<T>[] => value ?? []);
+
 export const ProjectSummarySchema = z
   .object({
     id: z.number().int(),
     name: z.string(),
     slug: z.string(),
-    description: z.string().default(''),
+    description: nullableStringDefaultEmpty,
     logo_small_url: z.string().nullable().optional(),
     is_kanban_activated: z.boolean().default(true),
     is_backlog_activated: z.boolean().default(true),
@@ -78,14 +98,15 @@ export const ProjectSummarySchema = z
   .passthrough();
 
 export const ProjectDetailSchema = ProjectSummarySchema.extend({
-  roles: z.array(ProjectRoleSchema).default([]),
-  points: z.array(ProjectPointSchema).default([]),
-  us_statuses: z.array(ProjectStatusSchema).default([]),
-  epic_statuses: z.array(ProjectStatusSchema).optional(),
-  task_statuses: z.array(ProjectStatusSchema).optional(),
-  swimlanes: z.array(ProjectSwimlaneSchema).optional(),
-  milestones: z.array(ProjectMilestoneSummarySchema).optional(),
-  members: z.array(ProjectMemberSchema).default([]),
+  roles: nullableDefaultEmptyArray(ProjectRoleSchema),
+  points: nullableDefaultEmptyArray(ProjectPointSchema),
+  us_statuses: nullableDefaultEmptyArray(ProjectStatusSchema),
+  epic_statuses: nullableOptionalArray(ProjectStatusSchema),
+  task_statuses: nullableOptionalArray(ProjectStatusSchema),
+  swimlanes: nullableOptionalArray(ProjectSwimlaneSchema),
+  milestones: nullableOptionalArray(ProjectMilestoneSummarySchema),
+  members: nullableDefaultEmptyArray(ProjectMemberSchema),
+  default_swimlane: z.number().int().nullable().optional(),
   default_us_status: z.number().int().nullable().optional(),
   default_task_status: z.number().int().nullable().optional(),
   default_epic_status: z.number().int().nullable().optional(),

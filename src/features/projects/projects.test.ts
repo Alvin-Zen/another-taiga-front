@@ -1,13 +1,49 @@
 import { describe, expect, it } from 'vitest';
+import { UserStoryFiltersDataSchema } from '../filters/filtersDataApi';
 import {
   parsePeekStoryRef,
   parseWorkspaceSearch,
   sanitizeNextPath,
 } from '../filters/searchSchema';
 import { buildLegacyTaigaUrl, buildProjectMetadataDictionary } from './projectsApi';
-import type { ProjectDetail } from './types';
+import { ProjectDetailSchema, type ProjectDetail } from './types';
 
 describe('projects metadata cache & Legacy URL builder', () => {
+  it('normalizes null optional arrays (e.g. swimlanes: null) from Taiga 6 by_slug responses', () => {
+    const parsed = ProjectDetailSchema.parse({
+      id: 3,
+      name: 'another-taiga-front',
+      slug: 'another-taiga-front',
+      description: null,
+      swimlanes: null,
+      epic_statuses: null,
+      task_statuses: null,
+      milestones: null,
+      roles: null,
+      points: null,
+      us_statuses: null,
+      members: null,
+    });
+    expect(parsed.description).toBe('');
+    expect(parsed.swimlanes).toBeUndefined();
+    expect(parsed.epic_statuses).toBeUndefined();
+    expect(parsed.milestones).toBeUndefined();
+    expect(parsed.roles).toEqual([]);
+    expect(parsed.points).toEqual([]);
+    expect(parsed.us_statuses).toEqual([]);
+    expect(parsed.members).toEqual([]);
+
+    const filters = UserStoryFiltersDataSchema.parse({
+      statuses: null,
+      assigned_to: null,
+      epics: null,
+      swimlanes: null,
+      milestones: null,
+    });
+    expect(filters.swimlanes).toEqual([]);
+    expect(filters.epics).toEqual([]);
+  });
+
   it('builds indexed metadata dictionary and computableRoles', () => {
     const project: ProjectDetail = {
       id: 3,
