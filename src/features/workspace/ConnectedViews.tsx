@@ -1,10 +1,10 @@
 import { useCallback, useMemo } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ExternalLink, RefreshCw } from 'lucide-react';
-import { Button, Icon } from '../../components/ui';
+import { Avatar, Button, Icon } from '../../components/ui';
 import { isRtlLanguage, type RuntimeConfig } from '../../config/runtimeConfig';
 import { usePreferences } from '../../app/PreferencesContext';
-import { I18nProvider, t, type SupportedLocale } from '../../i18n';
+import { t, type SupportedLocale } from '../../i18n';
 import { useAuth } from '../auth';
 import {
   BacklogWorkspace,
@@ -16,7 +16,7 @@ import {
   type MilestoneInput,
   type StoryPatch as BacklogStoryPatch,
 } from '../backlog';
-import { EpicsWorkspace } from '../epics';
+import { EpicProgressBar, EpicsWorkspace, computeEpicProgress } from '../epics';
 import { filterStoriesBySearch, type WorkspaceSearch } from '../filters';
 import {
   KanbanBoard,
@@ -90,7 +90,7 @@ function WorkspaceErrorBanner({
 }: {
   locale: SupportedLocale;
   message: string;
-  legacyUrl: string;
+  legacyUrl: string | null;
   onRetry?: () => void;
 }) {
   return (
@@ -108,18 +108,20 @@ function WorkspaceErrorBanner({
             <span>{locale === 'zh' ? '重试' : 'Retry'}</span>
           </Button>
         )}
-        <a
-          href={legacyUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="ui-btn"
-          data-variant="secondary"
-          data-size="sm"
-          data-trailing-icon="true"
-        >
-          <span>{t(locale, 'openLegacyTaiga')}</span>
-          <Icon icon={ExternalLink} size={13} textWeight={500} directional />
-        </a>
+        {legacyUrl && (
+          <a
+            href={legacyUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="ui-btn"
+            data-variant="secondary"
+            data-size="sm"
+            data-trailing-icon="true"
+          >
+            <span>{t(locale, 'openLegacyTaiga')}</span>
+            <Icon icon={ExternalLink} size={13} textWeight={500} directional />
+          </a>
+        )}
       </div>
     </div>
   );
@@ -135,9 +137,10 @@ export interface ConnectedWorkspaceBaseProps {
   projectError?: Error | null;
   onRetryProject?: () => void;
   search: WorkspaceSearch;
-  legacyUrl: string;
+  legacyUrl: string | null;
   activePeekRef: number | null;
   onTogglePeek: (storyRef: number) => void;
+  onPeekChange?: (peek: string | null) => void;
   onVisibleStoryRefsChange?: (refs: number[]) => void;
   onChangeViewMode?: (mode: BacklogViewMode) => void;
 }
@@ -554,9 +557,7 @@ export function ConnectedBacklogView({
 }
 
 export function ConnectedEpicsView({
-  config,
   locale,
-  languageTag,
   projectSlug,
   projectMeta,
   isProjectLoading,
@@ -566,6 +567,7 @@ export function ConnectedEpicsView({
   legacyUrl,
   activePeekRef,
   onTogglePeek,
+  onPeekChange,
 }: ConnectedWorkspaceBaseProps) {
   const apiClient = useWorkspaceApiClient();
   const queryClient = useQueryClient();
@@ -609,6 +611,10 @@ export function ConnectedEpicsView({
     return {
       ...base,
       onPeekChange: (peekVal: string | null) => {
+        if (onPeekChange) {
+          onPeekChange(peekVal);
+          return;
+        }
         if (!peekVal) return;
         const match = /^us-(\d+)$/.exec(peekVal);
         if (match) {
@@ -616,7 +622,7 @@ export function ConnectedEpicsView({
         }
       },
     };
-  }, [apiClient, invalidateEpicsQueries, onTogglePeek]);
+  }, [apiClient, invalidateEpicsQueries, onPeekChange, onTogglePeek]);
 
   const activeError = projectError ?? epicsQuery.error ?? storiesQuery.error ?? null;
 
@@ -645,17 +651,15 @@ export function ConnectedEpicsView({
           onRetry={handleRetryAll}
         />
       ) : (
-        <I18nProvider config={config} language={languageTag}>
-          <EpicsWorkspace
-            project={epicsData.epicsProject}
-            initialEpics={epicsData.epics}
-            initialDensity={density}
-            onDensityChange={setDensity}
-            embeddedInShell
-            activePeekRef={activePeekRef}
-            adapter={adapter}
-          />
-        </I18nProvider>
+        <EpicsWorkspace
+          project={epicsData.epicsProject}
+          initialEpics={epicsData.epics}
+          initialDensity={density}
+          onDensityChange={setDensity}
+          embeddedInShell
+          activePeekRef={activePeekRef}
+          adapter={adapter}
+        />
       )}
     </section>
   );
@@ -670,7 +674,7 @@ export interface ConnectedStoryDetailViewProps {
   isProjectLoading: boolean;
   projectError?: Error | null;
   onRetryProject?: () => void;
-  legacyUrl: string;
+  legacyUrl: string | null;
   onBack?: () => void;
 }
 
@@ -776,18 +780,20 @@ export function ConnectedStoryDetailView({
               <span>{t(locale, 'backToKanban')}</span>
             </Button>
           )}
-          <a
-            href={legacyUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="ui-btn"
-            data-variant="secondary"
-            data-size="sm"
-            data-trailing-icon="true"
-          >
-            <span>{t(locale, 'openLegacyTaiga')}</span>
-            <Icon icon={ExternalLink} size={13} textWeight={500} directional />
-          </a>
+          {legacyUrl && (
+            <a
+              href={legacyUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="ui-btn"
+              data-variant="secondary"
+              data-size="sm"
+              data-trailing-icon="true"
+            >
+              <span>{t(locale, 'openLegacyTaiga')}</span>
+              <Icon icon={ExternalLink} size={13} textWeight={500} directional />
+            </a>
+          )}
         </div>
       </div>
     );
@@ -815,7 +821,7 @@ export interface ConnectedPeekStoryContentProps {
   locale: SupportedLocale;
   peekRef: number;
   projectMeta?: ProjectMetadataCacheEntry;
-  legacyUrl: string;
+  legacyUrl: string | null;
 }
 
 export function ConnectedPeekStoryContent({
@@ -908,18 +914,20 @@ export function ConnectedPeekStoryContent({
               <span>{locale === 'zh' ? '重试' : 'Retry'}</span>
             </Button>
           )}
-          <a
-            href={legacyUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="ui-btn"
-            data-variant="secondary"
-            data-size="sm"
-            data-trailing-icon="true"
-          >
-            <span>{t(locale, 'openLegacyTaiga')}</span>
-            <Icon icon={ExternalLink} size={13} textWeight={500} directional />
-          </a>
+          {legacyUrl && (
+            <a
+              href={legacyUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="ui-btn"
+              data-variant="secondary"
+              data-size="sm"
+              data-trailing-icon="true"
+            >
+              <span>{t(locale, 'openLegacyTaiga')}</span>
+              <Icon icon={ExternalLink} size={13} textWeight={500} directional />
+            </a>
+          )}
         </div>
       </div>
     );
@@ -943,5 +951,235 @@ export function ConnectedPeekStoryContent({
         onStoryUpdated={handleStoryUpdated}
       />
     </div>
+  );
+}
+
+export interface ConnectedPeekEpicContentProps {
+  locale: SupportedLocale;
+  peekRef: number;
+  projectMeta?: ProjectMetadataCacheEntry;
+  legacyUrl: string | null;
+  onInspectStory?: (storyRef: number) => void;
+}
+
+export function ConnectedPeekEpicContent({
+  locale,
+  peekRef,
+  projectMeta,
+  legacyUrl,
+  onInspectStory,
+}: ConnectedPeekEpicContentProps) {
+  const apiClient = useWorkspaceApiClient();
+  const projectId = projectMeta?.project.id;
+  const isZh = locale === 'zh';
+
+  const epicsQuery = useQuery({
+    queryKey: ['workspace', 'epics', projectId],
+    queryFn: () => fetchProjectEpics(apiClient!, projectId!),
+    enabled: Boolean(apiClient && typeof projectId === 'number'),
+    staleTime: 30_000,
+  });
+
+  const storiesQuery = useQuery({
+    queryKey: ['workspace', 'userstories', projectId, 'all'],
+    queryFn: () => fetchProjectUserStories(apiClient!, projectId!, { excludeArchived: false }),
+    enabled: Boolean(apiClient && typeof projectId === 'number'),
+    staleTime: 30_000,
+  });
+
+  const epicsData = useMemo(() => {
+    if (!projectMeta) return null;
+    return mapToEpicsData(projectMeta, epicsQuery.data ?? [], storiesQuery.data ?? []);
+  }, [epicsQuery.data, projectMeta, storiesQuery.data]);
+
+  const epic = useMemo(
+    () => epicsData?.epics.find((item) => item.ref === peekRef) ?? null,
+    [epicsData, peekRef]
+  );
+
+  if (
+    !projectMeta ||
+    !apiClient ||
+    epicsQuery.isError ||
+    storiesQuery.isError ||
+    (!epicsQuery.isPending && !storiesQuery.isPending && !epic)
+  ) {
+    return (
+      <div className="peek-dock-placeholder">
+        <h2 className="peek-dock-placeholder-title tabular-nums">
+          {isZh ? `史诗 #${peekRef}` : `Epic #${peekRef}`}
+        </h2>
+        <div className="peek-dock-placeholder-meta tabular-nums">
+          <span>
+            {epicsQuery.isError || storiesQuery.isError
+              ? isZh
+                ? `加载史诗 #${peekRef} 失败`
+                : `Failed to load epic #${peekRef}`
+              : isZh
+                ? `未找到史诗 #${peekRef}`
+                : `Epic #${peekRef} not found`}
+          </span>
+        </div>
+        <div className="peek-dock-placeholder-actions" style={{ display: 'inline-flex', gap: '0.5rem' }}>
+          {(epicsQuery.isError || storiesQuery.isError) && (
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              onClick={() => {
+                if (epicsQuery.isError) void epicsQuery.refetch();
+                if (storiesQuery.isError) void storiesQuery.refetch();
+              }}
+              leadingIcon={<Icon icon={RefreshCw} size={13} textWeight={500} />}
+            >
+              <span>{isZh ? '重试' : 'Retry'}</span>
+            </Button>
+          )}
+          {legacyUrl && (
+            <a
+              href={legacyUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="ui-btn"
+              data-variant="secondary"
+              data-size="sm"
+              data-trailing-icon="true"
+            >
+              <span>{t(locale, 'openLegacyTaiga')}</span>
+              <Icon icon={ExternalLink} size={13} textWeight={500} directional />
+            </a>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  if (epicsQuery.isPending || storiesQuery.isPending || !epicsData || !epic) {
+    return <WorkspaceLoadingSkeleton label={isZh ? `史诗 #${peekRef}` : `Epic #${peekRef}`} />;
+  }
+
+  const status = epicsData.epicsProject.epicStatuses.find((s) => s.id === epic.status);
+  const assignee =
+    epic.assignedTo !== null
+      ? epicsData.epicsProject.members.find((m) => m.id === epic.assignedTo)
+      : undefined;
+  const linkedStories = epic.relatedStoryIds
+    .map((id) => epicsData.epicsProject.availableStories.find((s) => s.id === id))
+    .filter((story): story is NonNullable<typeof story> => Boolean(story));
+  const progress = computeEpicProgress(linkedStories);
+
+  return (
+    <div className="ws-peek-scroll">
+      <article className="ws-epic-peek" aria-label={epic.subject}>
+          <header className="ws-epic-peek-head">
+            <div className="ws-epic-peek-badges">
+              <span
+                className="epics-color-dot"
+                style={{ backgroundColor: epic.color }}
+                aria-hidden="true"
+              />
+              <span className="ws-epic-peek-ref tabular-nums">#{epic.ref}</span>
+              {status && (
+                <span className="ws-epic-peek-status">
+                  <span
+                    className="epics-color-dot"
+                    style={{ backgroundColor: status.color }}
+                    aria-hidden="true"
+                  />
+                  <span>{status.name}</span>
+                </span>
+              )}
+              {(epic.isBlocked || progress.blocked > 0) && (
+                <span className="epics-blocked-badge">{isZh ? '阻塞' : 'Blocked'}</span>
+              )}
+            </div>
+            <h2 className="ws-epic-peek-title">{epic.subject}</h2>
+          </header>
+
+          <dl className="ws-epic-peek-meta-grid">
+            <dt className="ws-epic-peek-meta-label">{isZh ? '指派人' : 'Assignee'}</dt>
+            <dd className="ws-epic-peek-meta-value" style={{ margin: 0 }}>
+              {assignee ? (
+                <>
+                  <Avatar name={assignee.fullName} src={assignee.photoUrl} />
+                  <span>{assignee.fullName}</span>
+                </>
+              ) : (
+                <span className="ws-epic-peek-description-empty">
+                  {isZh ? '未指派' : 'Unassigned'}
+                </span>
+              )}
+            </dd>
+
+            <dt className="ws-epic-peek-meta-label">{isZh ? '进度' : 'Progress'}</dt>
+            <dd className="ws-epic-peek-meta-value" style={{ margin: 0 }}>
+              <EpicProgressBar progress={progress} />
+            </dd>
+          </dl>
+
+          <section className="ws-epic-peek-section">
+            <h3 className="ws-epic-peek-section-title">{isZh ? '描述' : 'Description'}</h3>
+            <p
+              className={
+                epic.description.trim()
+                  ? 'ws-epic-peek-description'
+                  : 'ws-epic-peek-description ws-epic-peek-description-empty'
+              }
+            >
+              {epic.description.trim() || (isZh ? '暂无描述' : 'No description yet.')}
+            </p>
+          </section>
+
+          <section className="ws-epic-peek-section">
+            <h3 className="ws-epic-peek-section-title tabular-nums">
+              {isZh ? `关联用户故事 (${linkedStories.length})` : `Related user stories (${linkedStories.length})`}
+            </h3>
+            {linkedStories.length === 0 ? (
+              <p className="ws-epic-peek-description ws-epic-peek-description-empty">
+                {isZh ? '暂无关联用户故事。' : 'No linked user stories.'}
+              </p>
+            ) : (
+              <ul className="ws-epic-peek-stories">
+                {linkedStories.map((story) => (
+                  <li key={story.id}>
+                    <button
+                      type="button"
+                      className="ws-epic-peek-story-btn"
+                      onClick={() => onInspectStory?.(story.ref)}
+                      aria-label={isZh ? `预览故事 #${story.ref}` : `Inspect story #${story.ref}`}
+                    >
+                      <span
+                        className="epics-color-dot"
+                        style={{ backgroundColor: story.statusColor }}
+                        aria-hidden="true"
+                      />
+                      <span className="ws-epic-peek-ref tabular-nums">#{story.ref}</span>
+                      <span className="ws-epic-peek-story-subject">{story.subject}</span>
+                      <span className="ws-epic-peek-story-status">{story.statusName}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          {legacyUrl && (
+            <div className="ws-epic-peek-actions">
+              <a
+                href={legacyUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="ui-btn"
+                data-variant="secondary"
+                data-size="sm"
+                data-trailing-icon="true"
+              >
+                <span>{t(locale, 'openLegacyTaiga')}</span>
+                <Icon icon={ExternalLink} size={13} textWeight={500} directional />
+              </a>
+            </div>
+          )}
+        </article>
+      </div>
   );
 }

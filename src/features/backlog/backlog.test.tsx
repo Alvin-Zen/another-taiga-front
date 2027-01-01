@@ -543,6 +543,35 @@ describe('BacklogWorkspace', () => {
     );
   });
 
+  it('resets StoryCreateDialog tab back to Single story when reopened after Cancel', () => {
+    render(
+      <BacklogWorkspace
+        project={mockProject}
+        initialStories={mockStories}
+        initialMilestones={mockMilestones}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /New stories/i }));
+    fireEvent.click(screen.getByRole('tab', { name: /Bulk create/i }));
+    expect(screen.getByRole('tab', { name: /Bulk create/i })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /^Cancel$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /New stories/i }));
+
+    expect(screen.getByRole('tab', { name: /Single story/i })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+    expect(screen.getByRole('tab', { name: /Bulk create/i })).toHaveAttribute(
+      'aria-selected',
+      'false'
+    );
+  });
+
   it('merges authoritative server story returned by patchStory for OCC version sync', async () => {
     const patchStory = vi
       .fn()

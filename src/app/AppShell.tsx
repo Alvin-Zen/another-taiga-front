@@ -29,7 +29,7 @@ import {
 } from '../components/ui';
 import { isEditableTarget } from '../features/command-palette';
 import type { ProjectSummary } from '../features/projects';
-import { t, type SupportedLocale } from '../i18n';
+import { t, translate, type SupportedLocale } from '../i18n';
 import { usePreferences } from './PreferencesContext';
 import './app-shell.css';
 
@@ -41,7 +41,7 @@ export interface AppShellProps {
   projectName?: string;
   projects?: ProjectSummary[];
   activeView: ShellViewKey;
-  legacyUrl: string;
+  legacyUrl: string | null;
   filterSlot?: ReactNode;
   primaryActionSlot?: ReactNode;
   peekSlot?: ReactNode;
@@ -230,7 +230,10 @@ export function AppShell({
 
             {/* View switcher (Kanban / Backlog / Epics) */}
             {projectSlug && (
-              <nav className="shell-view-tabs" aria-label="View switcher">
+              <nav
+                className="shell-view-tabs"
+                aria-label={translate(locale === 'zh' ? 'zh-Hans' : 'en', 'appShell.viewSwitcher')}
+              >
                 {VIEW_TABS.map((tab) => {
                   const isActive = activeView === tab.key;
                   return (
@@ -291,15 +294,17 @@ export function AppShell({
               <Icon icon={theme === 'dark' ? Sun : Moon} size={14} textWeight={500} />
             </Button>
 
-            <a
-              href={legacyUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="shell-legacy-link"
-            >
-              <span className="shell-legacy-label">{t(locale, 'openLegacyTaiga')}</span>
-              <Icon icon={ExternalLink} size={13} textWeight={500} directional />
-            </a>
+            {legacyUrl && (
+              <a
+                href={legacyUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="shell-legacy-link"
+              >
+                <span className="shell-legacy-label">{t(locale, 'openLegacyTaiga')}</span>
+                <Icon icon={ExternalLink} size={13} textWeight={500} directional />
+              </a>
+            )}
 
             {primaryActionSlot}
           </div>

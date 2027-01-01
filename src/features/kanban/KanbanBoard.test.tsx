@@ -187,6 +187,9 @@ describe('kanban.css — bidirectional sticky, 36px collapsed bar, craft rules',
     expect(css).toContain('transition-duration: 150ms;');
     expect(css).toContain('@media (prefers-reduced-motion: reduce)');
     expect(css).toContain('border: 1px solid transparent');
+    expect(css).toContain("min-height: 100%;");
+    expect(css).toContain(".kanban-matrix[data-single-lane='true'] .kanban-cell");
+    expect(css).toContain('max-height: none;');
     expect(css).not.toMatch(/transition(?:-property)?\s*:\s*all\b/);
     expect(css).not.toContain(`100${'vw'}`);
   });
@@ -712,5 +715,113 @@ describe('KanbanBoard — rendering, heatmap, density, RTL, and single-key quick
     // Backtrack once with K; must not throw when target may be outside mounted overscan
     fireEvent.keyDown(window, { key: 'k' });
     expect(container.querySelector('.kanban-cell-virtual-list')).not.toBeNull();
+  });
+
+  it('expands single swimlane matrix to fill viewport height and updates when collapsing peers', () => {
+    const { container } = render(
+      <KanbanBoard
+        projectId={3}
+        statuses={STATUSES}
+        swimlanes={[]}
+        stories={STORIES.map((story) => ({ ...story, swimlaneId: null }))}
+      />
+    );
+
+    const matrix = container.querySelector('.kanban-matrix') as HTMLElement;
+    expect(matrix).toHaveAttribute('data-single-lane', 'true');
+    expect(matrix.style.gridTemplateRows).toBe('auto minmax(120px, 1fr)');
+
+    cleanup();
+
+    // Multi-swimlane starts false; collapsing all but one switches to single-lane fill
+    const multi = render(
+      <KanbanBoard
+        projectId={3}
+        statuses={STATUSES}
+        swimlanes={SWIMLANES}
+        stories={STORIES.filter((s) => s.swimlaneId !== null)}
+        includeEmptyUncategorized={false}
+      />
+    );
+    const multiMatrix = multi.container.querySelector('.kanban-matrix') as HTMLElement;
+    expect(multiMatrix).toHaveAttribute('data-single-lane', 'false');
+    expect(multiMatrix.style.gridTemplateRows).toBe('');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse swimlane Mobile' }));
+    expect(multiMatrix).toHaveAttribute('data-single-lane', 'true');
+    expect(multiMatrix.style.gridTemplateRows).toBe('auto minmax(120px, 1fr) var(--kb-collapsed-h)');
+  });
+
+  it('renders all 13 cards before scrolling when a column just crosses the virtualization threshold', () => {
+    const doneStories: KanbanUserStory[] = Array.from({ length: 13 }, (_, i) => ({
+      id: 2000 + i,
+      ref: 16 - i,
+      subject: `Done card ${i + 1}`,
+      statusId: 3,
+      swimlaneId: null,
+      kanbanOrder: i + 1,
+      assignedToId: null,
+      totalPoints: 1,
+      milestoneId: null,
+      epics: [],
+      isBlocked: false,
+      version: 1,
+    }));
+
+    const originalGetBoundingClientRect = HTMLElement.prototype.getBoundingClientRect;
+    const originalClientHeight = Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      'clientHeight'
+    );
+    const originalClientWidth = Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      'clientWidth'
+    );
+    HTMLElement.prototype.getBoundingClientRect = function mockRect() {
+      return {
+        x: 0,
+        y: 0,
+        top: 0,
+        left: 0,
+        right: 260,
+        bottom: 480,
+        width: 260,
+        height: 480,
+        toJSON: () => ({}),
+      } as DOMRect;
+    };
+    Object.defineProperty(HTMLElement.prototype, 'clientHeight', {
+      configurable: true,
+      get: () => 480,
+    });
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+      configurable: true,
+      get: () => 260,
+    });
+
+    try {
+      render(
+        <KanbanBoard
+          projectId={3}
+          statuses={STATUSES}
+          swimlanes={[]}
+          stories={doneStories}
+          density="comfortable"
+        />
+      );
+
+      const doneCell = screen.getByRole('gridcell', { name: /Done \(13\)/ });
+      expect(doneCell.querySelector('.kanban-cell-virtual-list')).not.toBeNull();
+      expect(within(doneCell).getAllByRole('article')).toHaveLength(13);
+      expect(within(doneCell).getByLabelText('#16 Done card 1')).toBeInTheDocument();
+    } finally {
+      HTMLElement.prototype.getBoundingClientRect = originalGetBoundingClientRect;
+      if (originalClientHeight) {
+        Object.defineProperty(HTMLElement.prototype, 'clientHeight', originalClientHeight);
+      }
+      if (originalClientWidth) {
+        Object.defineProperty(HTMLElement.prototype, 'clientWidth', originalClientWidth);
+      }
+    }
   });
 });

@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { I18nProvider } from '../../i18n';
 import { CommandPalette, ShortcutHelpDialog } from './index';
 
 afterEach(() => {
@@ -198,7 +199,7 @@ describe('ShortcutHelpDialog', () => {
     expect(screen.getByRole('dialog', { name: 'Keyboard Shortcuts' })).toBeInTheDocument();
     expect(screen.getByText('Global')).toBeInTheDocument();
     expect(screen.getByText('Navigation & Peek Dock')).toBeInTheDocument();
-    expect(screen.getByText('Row Quick Edit (ActiveStoryTarget)')).toBeInTheDocument();
+    expect(screen.getByText('Row Quick Edit')).toBeInTheDocument();
 
     expect(screen.getByText('Open command palette')).toBeInTheDocument();
     expect(screen.getByText('Collapse / expand sidebar')).toBeInTheDocument();
@@ -207,5 +208,24 @@ describe('ShortcutHelpDialog', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Close keyboard shortcuts' }));
     expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it('renders localized zh-Hans group headings and shortcut labels inside I18nProvider', () => {
+    const onOpenChange = vi.fn();
+    render(
+      <I18nProvider initialLanguage="zh-Hans">
+        <ShortcutHelpDialog open onOpenChange={onOpenChange} />
+      </I18nProvider>
+    );
+
+    expect(screen.getByRole('dialog', { name: '键盘快捷键' })).toBeInTheDocument();
+    expect(screen.getByText('全局')).toBeInTheDocument();
+    expect(screen.getByText('导航与预览侧栏')).toBeInTheDocument();
+    expect(screen.getByText('当前条目快捷编辑')).toBeInTheDocument();
+    expect(screen.getByText('打开命令面板')).toBeInTheDocument();
+    expect(screen.getByText('折叠 / 展开侧栏')).toBeInTheDocument();
+    expect(screen.getByText('切换侧边预览窗格')).toBeInTheDocument();
+    expect(screen.getByText('移动到冲刺（里程碑）')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '关闭键盘快捷键' })).toBeInTheDocument();
   });
 });

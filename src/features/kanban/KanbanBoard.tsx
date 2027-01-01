@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useI18n } from '../../i18n';
 import { monitorForElements } from '@atlaskit/pragmatic-drag-and-drop/element/adapter';
 import { AlertTriangle, ChevronDown, ChevronRight } from 'lucide-react';
 import { isInsideModalOrMenuRole } from '../command-palette/activeStoryTarget';
@@ -229,6 +230,7 @@ export function KanbanBoard({
   onVisibleStoryRefsChange,
   activePeekRef,
 }: KanbanBoardProps) {
+  const { t } = useI18n();
   const [rootEl, setRootEl] = useState<HTMLElement | null>(null);
   const [stories, setStories] = useState<KanbanUserStory[]>(() => [...initialStories]);
   const storiesRef = useRef<KanbanUserStory[]>([...initialStories]);
@@ -658,10 +660,25 @@ export function KanbanBoard({
       ? (cardElementsRef.current.get(pickerState.storyRef) ?? null)
       : null;
 
+  const expandedSwimlaneCount = swimlaneRows.reduce(
+    (count, lane) => count + (collapsedKeys.has(lane.key) ? 0 : 1),
+    0
+  );
+  const isSingleExpandedLane = expandedSwimlaneCount === 1;
+
   const gridTemplateColumns = `var(--kb-rail-w) repeat(${Math.max(
     1,
     sortedStatuses.length
   )}, minmax(var(--kb-col-w), 1fr))`;
+
+  const gridTemplateRows = isSingleExpandedLane
+    ? [
+        'auto',
+        ...swimlaneRows.map((lane) =>
+          collapsedKeys.has(lane.key) ? 'var(--kb-collapsed-h)' : 'minmax(120px, 1fr)'
+        ),
+      ].join(' ')
+    : undefined;
 
   return (
     <section
@@ -669,7 +686,7 @@ export function KanbanBoard({
       className="kanban-root"
       data-density={density}
       dir={dir}
-      aria-label="Kanban board"
+      aria-label={t('kanban.boardLabel')}
     >
       {/* Pre-mounted stable polite live region (WCAG 4.1.3) */}
       <div
@@ -686,7 +703,7 @@ export function KanbanBoard({
         className="kanban-viewport"
         data-testid="kanban-viewport"
         role="region"
-        aria-label="Kanban matrix scroll area"
+        aria-label={t('kanban.matrixScrollArea')}
         tabIndex={0}
       >
         <div
@@ -694,12 +711,13 @@ export function KanbanBoard({
           role="grid"
           aria-rowcount={swimlaneRows.length + 1}
           aria-colcount={sortedStatuses.length + 1}
-          style={{ gridTemplateColumns }}
+          data-single-lane={isSingleExpandedLane ? 'true' : 'false'}
+          style={{ gridTemplateColumns, gridTemplateRows }}
         >
           {/* Sticky Header Row */}
           <div className="kanban-header-row" role="row">
             <div className="kanban-corner-cell" role="columnheader" data-testid="kanban-corner-cell">
-              <span>Swimlane</span>
+              <span>{t('kanban.swimlane')}</span>
               <span className="tabular-nums" style={{ color: 'var(--kb-text-muted)' }}>
                 {stories.length}
               </span>
@@ -767,7 +785,7 @@ export function KanbanBoard({
                     type="button"
                     className="kanban-swimlane-toggle"
                     aria-expanded={!isCollapsed}
-                    aria-label={`${isCollapsed ? 'Expand' : 'Collapse'} swimlane ${lane.name}`}
+                    aria-label={`${isCollapsed ? t('kanban.expandSwimlane') : t('kanban.collapseSwimlane')} ${lane.name}`}
                     onClick={() => handleToggleSwimlane(lane.key, lane.name)}
                   >
                     <KanbanIcon

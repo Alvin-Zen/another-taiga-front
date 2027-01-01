@@ -1,14 +1,36 @@
 import * as Dialog from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
 import { useRef } from 'react';
+import { useI18n, type TranslationKey } from '../../i18n';
 import { SHORTCUT_DEFINITIONS } from './shortcuts';
 import type { ShortcutDefinition, ShortcutHelpDialogProps } from './types';
 import './command-palette.css';
 
-const GROUP_ORDER: readonly { key: ShortcutDefinition['group']; title: string }[] = [
-  { key: 'global', title: 'Global' },
-  { key: 'navigation', title: 'Navigation & Peek Dock' },
-  { key: 'quick-edit', title: 'Row Quick Edit (ActiveStoryTarget)' },
+const SHORTCUT_LABEL_KEYS: Record<string, TranslationKey> = {
+  'command-palette': 'shortcutsHelp.items.commandPalette',
+  'toggle-sidebar': 'shortcutsHelp.items.toggleSidebar',
+  'create-story': 'shortcutsHelp.items.createStory',
+  'focus-filter': 'shortcutsHelp.items.focusFilter',
+  'shortcuts-help': 'shortcutsHelp.items.shortcutsHelp',
+  escape: 'shortcutsHelp.items.escape',
+  'cursor-next': 'shortcutsHelp.items.cursorNext',
+  'cursor-prev': 'shortcutsHelp.items.cursorPrev',
+  'toggle-peek': 'shortcutsHelp.items.togglePeek',
+  'open-detail': 'shortcutsHelp.items.openDetail',
+  'quick-status': 'shortcutsHelp.items.quickStatus',
+  'quick-assignee': 'shortcutsHelp.items.quickAssignee',
+  'quick-points': 'shortcutsHelp.items.quickPoints',
+  'quick-sprint': 'shortcutsHelp.items.quickSprint',
+  'quick-epic': 'shortcutsHelp.items.quickEpic',
+};
+
+const GROUP_ORDER: readonly {
+  key: ShortcutDefinition['group'];
+  titleKey: 'shortcutsHelp.groups.global' | 'shortcutsHelp.groups.navigation' | 'shortcutsHelp.groups.quickEdit';
+}[] = [
+  { key: 'global', titleKey: 'shortcutsHelp.groups.global' },
+  { key: 'navigation', titleKey: 'shortcutsHelp.groups.navigation' },
+  { key: 'quick-edit', titleKey: 'shortcutsHelp.groups.quickEdit' },
 ];
 
 /**
@@ -24,6 +46,7 @@ export function ShortcutHelpDialog({
   onOpenChange,
   shortcuts = SHORTCUT_DEFINITIONS,
 }: ShortcutHelpDialogProps) {
+  const { t } = useI18n();
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
 
@@ -63,10 +86,10 @@ export function ShortcutHelpDialog({
           <div className="cp-help-header">
             <div>
               <Dialog.Title className="cp-help-title">
-                Keyboard Shortcuts
+                {t('shortcutsHelp.title')}
               </Dialog.Title>
               <Dialog.Description className="cp-help-desc">
-                Single-key commands bypass automatically inside inputs and editors.
+                {t('shortcutsHelp.description')}
               </Dialog.Description>
             </div>
             <Dialog.Close asChild>
@@ -74,7 +97,7 @@ export function ShortcutHelpDialog({
                 ref={closeBtnRef}
                 type="button"
                 className="cp-close-btn"
-                aria-label="Close keyboard shortcuts"
+                aria-label={t('shortcutsHelp.closeLabel')}
               >
                 <X size={16} strokeWidth={1.5} absoluteStrokeWidth aria-hidden="true" />
               </button>
@@ -91,12 +114,14 @@ export function ShortcutHelpDialog({
                     id={`cp-help-group-${group.key}`}
                     className="cp-help-section-title"
                   >
-                    {group.title}
+                    {t(group.titleKey)}
                   </h3>
                   <ul className="cp-help-list">
                     {items.map((item) => (
                       <li key={item.id} className="cp-help-row">
-                        <span className="cp-help-label">{item.label}</span>
+                        <span className="cp-help-label">
+                          {SHORTCUT_LABEL_KEYS[item.id] ? t(SHORTCUT_LABEL_KEYS[item.id]) : item.label}
+                        </span>
                         <kbd className="cp-kbd">{item.displayKeys}</kbd>
                       </li>
                     ))}

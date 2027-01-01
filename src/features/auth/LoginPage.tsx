@@ -4,7 +4,8 @@ import { Button, Icon } from '../../components/ui';
 import type { RuntimeConfig } from '../../config/runtimeConfig';
 import { t, type SupportedLocale } from '../../i18n';
 import { sanitizeNextPath } from '../filters/searchSchema';
-import { deriveLegacyOrigin, getEnabledOAuthProviders } from './authApi';
+import { buildLegacyTaigaUrl } from '../projects/projectsApi';
+import { getEnabledOAuthProviders } from './authApi';
 import { useAuth } from './AuthContext';
 import './auth.css';
 
@@ -33,7 +34,7 @@ export function LoginPage({
   const passwordRef = useRef<HTMLInputElement>(null);
 
   const oauthProviders = getEnabledOAuthProviders(config);
-  const legacyLoginUrl = `${deriveLegacyOrigin(config.api)}/login`;
+  const legacyLoginUrl = buildLegacyTaigaUrl(config.api, '/login', config.legacyUrl);
   const isLdap = config.loginFormType === 'ldap';
   const targetNext = sanitizeNextPath(nextPath, '/');
 
@@ -82,15 +83,17 @@ export function LoginPage({
           >
             <Icon icon={theme === 'dark' ? Sun : Moon} size={14} textWeight={500} />
           </Button>
-          <a
-            href={legacyLoginUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="auth-legacy-link"
-          >
-            <span>{t(locale, 'openLegacyTaiga')}</span>
-            <Icon icon={ExternalLink} size={13} textWeight={500} directional />
-          </a>
+          {legacyLoginUrl && (
+            <a
+              href={legacyLoginUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="auth-legacy-link"
+            >
+              <span>{t(locale, 'openLegacyTaiga')}</span>
+              <Icon icon={ExternalLink} size={13} textWeight={500} directional />
+            </a>
+          )}
         </div>
       </header>
 

@@ -1,5 +1,6 @@
 import { ArrowLeft } from 'lucide-react';
 import { Button, Icon } from '../../components/ui';
+import { useI18n } from '../../i18n';
 import { StoryDetailPanel } from './StoryDetailPanel';
 import './story-detail.css';
 import type { StoryDetailPanelProps } from './types';
@@ -21,6 +22,7 @@ export function StoryDetailPage({
   onBack,
   ...panelProps
 }: StoryDetailPageProps) {
+  const { t } = useI18n();
   return (
     <div className="sd-page" data-project-slug={projectSlug}>
       <header className="sd-page-header">
@@ -32,7 +34,7 @@ export function StoryDetailPage({
               leadingIcon={<Icon icon={ArrowLeft} size={14} textWeight={500} directional />}
               onClick={onBack}
             >
-              Back
+              {t('storyDetail.back')}
             </Button>
           ) : null}
           <span>{projectName ?? projectSlug}</span>
@@ -41,9 +43,9 @@ export function StoryDetailPage({
         </div>
       </header>
 
-      <main className="sd-page-body scroll-contain">
+      <div className="sd-page-body scroll-contain">
         <StoryDetailPanel {...panelProps} mode="page" />
-      </main>
+      </div>
     </div>
   );
 }

@@ -5,7 +5,7 @@ import { t, type SupportedLocale } from '../../i18n';
 export interface StoryDetailStubProps {
   projectSlug: string;
   storyRef: string;
-  legacyUrl: string;
+  legacyUrl: string | null;
   locale: SupportedLocale;
   onBackToKanban?: () => void;
 }
@@ -36,16 +36,18 @@ export function StoryDetailStub({
               <span>{t(locale, 'backToKanban')}</span>
             </button>
           )}
-          <a
-            href={legacyUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="ui-btn"
-            data-variant="primary"
-          >
-            <span>{t(locale, 'openLegacyTaiga')}</span>
-            <Icon icon={ExternalLink} size={14} textWeight={500} directional />
-          </a>
+          {legacyUrl && (
+            <a
+              href={legacyUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="ui-btn"
+              data-variant="primary"
+            >
+              <span>{t(locale, 'openLegacyTaiga')}</span>
+              <Icon icon={ExternalLink} size={14} textWeight={500} directional />
+            </a>
+          )}
         </div>
       </div>
     </section>

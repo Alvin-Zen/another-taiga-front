@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { dropTargetForElements } from '@atlaskit/pragmatic-drag-and-drop/element/adapter';
 import { useVirtualizer } from '@tanstack/react-virtual';
+import { useI18n } from '../../i18n';
 import { KanbanCard } from './KanbanCard';
 import { getCellKey } from './kanbanUtils';
 import type {
@@ -58,6 +59,7 @@ export function KanbanCell({
   registerCardRef,
   registerCellScroller,
 }: KanbanCellProps) {
+  const { t } = useI18n();
   const cellRef = useRef<HTMLDivElement | null>(null);
   const storiesRef = useRef(stories);
   const [isDragOver, setIsDragOver] = useState(false);
@@ -74,8 +76,8 @@ export function KanbanCell({
     getScrollElement: () => cellRef.current,
     getItemKey: (index) => stories[index]?.id ?? index,
     estimateSize: () => estimatedRowHeight,
-    overscan: 6,
-    initialRect: { width: 260, height: 480 },
+    overscan: 10,
+    initialRect: { width: 260, height: 680 },
   });
 
   useEffect(() => {
@@ -128,7 +130,7 @@ export function KanbanCell({
       className="kanban-cell"
     >
       {stories.length === 0 ? (
-        <div className="kanban-cell-empty">Drop cards here</div>
+        <div className="kanban-cell-empty">{t('kanban.dropCardsHere')}</div>
       ) : useVirtual ? (
         <div
           className="kanban-cell-virtual-list"

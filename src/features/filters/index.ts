@@ -29,9 +29,12 @@ export {
   WorkspaceSearchSchema,
   countActiveFilters,
   parseLoginSearch,
+  parsePeekEpicRef,
   parsePeekStoryRef,
+  parsePeekTarget,
   parseWorkspaceSearch,
   sanitizeNextPath,
   type LoginSearch,
+  type PeekTarget,
   type WorkspaceSearch,
 } from './searchSchema';

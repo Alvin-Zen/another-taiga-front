@@ -351,12 +351,48 @@ describe('workspace production integration & Taiga 6 wire adapters', () => {
     });
     expect(screen.getByRole('complementary', { name: '侧边预览窗格 #4' })).toBeInTheDocument();
 
+    // Verify global <I18nProvider> delivers zh-Hans copy across shell, Kanban, and StoryDetail
+    expect(screen.getByRole('navigation', { name: '视图切换' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: '看板' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '移动卡片 #4' })).toBeInTheDocument();
+    expect(screen.getByText('拖拽卡片到此处')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '描述' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '编辑' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '分屏' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '预览' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '任务（0）' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '添加任务' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '评论（0）' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '发布评论' })).toBeInTheDocument();
+    expect(screen.getByLabelText('状态')).toBeInTheDocument();
+    expect(screen.getByLabelText('指派人')).toBeInTheDocument();
+    expect(screen.getByLabelText('冲刺')).toBeInTheDocument();
+    expect(screen.getByLabelText('泳道')).toBeInTheDocument();
+    expect(screen.getByText('各角色点数')).toBeInTheDocument();
+    expect(screen.getByText('标签')).toBeInTheDocument();
+    expect(screen.getByText('标记故事为阻塞')).toBeInTheDocument();
+
     // Pressing Space while PeekDock is open closes it once without KanbanBoard re-opening it
     fireEvent.keyDown(window, { key: ' ' });
     await waitFor(() => {
       expect(
         screen.queryByRole('complementary', { name: '侧边预览窗格 #4' })
       ).not.toBeInTheDocument();
+    });
+
+    // Shortcut help dialog triggered via `?` renders zh-Hans headings and item labels
+    fireEvent.keyDown(window, { key: '?' });
+    await waitFor(() => {
+      expect(screen.getByRole('dialog', { name: '键盘快捷键' })).toBeInTheDocument();
+    });
+    expect(screen.getByText('全局')).toBeInTheDocument();
+    expect(screen.getByText('导航与预览侧栏')).toBeInTheDocument();
+    expect(screen.getByText('当前条目快捷编辑')).toBeInTheDocument();
+    expect(screen.getByText('打开命令面板')).toBeInTheDocument();
+    expect(screen.getByText('移动到冲刺（里程碑）')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '关闭键盘快捷键' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: '键盘快捷键' })).not.toBeInTheDocument();
     });
 
     // Switch to Backlog via topbar view tab
@@ -367,6 +403,32 @@ describe('workspace production integration & Taiga 6 wire adapters', () => {
     await waitFor(() => {
       expect(screen.getAllByText('Phase 0').length).toBeGreaterThanOrEqual(1);
     });
+    expect(screen.getByRole('button', { name: '单列表' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '分栏规划' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '新建冲刺' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '新建故事' })).toBeInTheDocument();
+
+    // Open New Sprint dialog & confirm zh-Hans copy
+    fireEvent.click(screen.getByRole('button', { name: '新建冲刺' }));
+    await waitFor(() => {
+      expect(screen.getByRole('dialog', { name: '新建冲刺' })).toBeInTheDocument();
+    });
+    expect(screen.getByLabelText('冲刺名称')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '取消' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: '新建冲刺' })).not.toBeInTheDocument();
+    });
+
+    // Open New Stories dialog & confirm zh-Hans copy
+    fireEvent.click(screen.getByRole('button', { name: '新建故事' }));
+    await waitFor(() => {
+      expect(screen.getByRole('dialog', { name: '新建用户故事' })).toBeInTheDocument();
+    });
+    expect(screen.getByRole('tab', { name: '批量创建' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '取消' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: '新建用户故事' })).not.toBeInTheDocument();
+    });
 
     // Switch to Epics
     fireEvent.click(screen.getAllByRole('button', { name: '史诗' })[0]!);
@@ -375,6 +437,37 @@ describe('workspace production integration & Taiga 6 wire adapters', () => {
     });
     await waitFor(() => {
       expect(screen.getByText('Phase 0 Foundation')).toBeInTheDocument();
+    });
+
+    // User story topbar filter bar should be hidden on /epics; epic-level filter stays visible
+    expect(screen.queryByPlaceholderText('筛选用户故事…')).not.toBeInTheDocument();
+    expect(screen.getByPlaceholderText('按 #编号 或标题筛选')).toBeInTheDocument();
+
+    // Clicking the epic title button labeled "打开 ... 的预览侧栏" opens the Epic Peek Dock and syncs ?peek=epic-1
+    fireEvent.click(
+      screen.getByRole('button', { name: '打开 #1 Phase 0 Foundation 的预览侧栏' })
+    );
+    await waitFor(() => {
+      expect(history.location.search).toContain('peek=epic-1');
+      expect(
+        screen.getByRole('complementary', { name: '侧边预览窗格 史诗 #1' })
+      ).toBeInTheDocument();
+    });
+
+    // Clicking the related user story inside Epic Peek Dock switches to story peek ?peek=us-4
+    const epicDock = screen.getByRole('complementary', { name: '侧边预览窗格 史诗 #1' });
+    fireEvent.click(epicDock.querySelector('button[aria-label="预览故事 #4"]')!);
+    await waitFor(() => {
+      expect(history.location.search).toContain('peek=us-4');
+      expect(screen.getByRole('complementary', { name: '侧边预览窗格 #4' })).toBeInTheDocument();
+    });
+
+    // Pressing Escape closes the Peek Dock and clears ?peek=
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('complementary', { name: '侧边预览窗格 #4' })
+      ).not.toBeInTheDocument();
     });
   });
 });

@@ -14,6 +14,7 @@ import {
   Circle,
   MoreHorizontal,
 } from 'lucide-react';
+import { useI18n } from '../../i18n';
 import { KanbanIcon } from './KanbanIcon';
 import { formatPoints, getMemberInitials } from './kanbanUtils';
 import type {
@@ -63,6 +64,7 @@ export function KanbanCard({
   onMoveIntent,
   registerCardRef,
 }: KanbanCardProps) {
+  const { t } = useI18n();
   const cardRef = useRef<HTMLDivElement | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [closestEdge, setClosestEdge] = useState<KanbanCardEdge | null>(null);
@@ -182,8 +184,8 @@ export function KanbanCard({
           {story.isBlocked && (
             <span
               className="kanban-blocked-icon"
-              title={story.blockedNote ?? 'Blocked'}
-              aria-label="Blocked"
+              title={story.blockedNote ?? t('kanban.blocked')}
+              aria-label={t('kanban.blocked')}
             >
               <KanbanIcon icon={AlertCircle} size={14} weight={600} />
             </span>
@@ -207,8 +209,8 @@ export function KanbanCard({
         <div className="kanban-card-meta">
           <span
             className="kanban-points-badge tabular-nums"
-            title="Story points"
-            aria-label={`Points: ${formatPoints(story.totalPoints)}`}
+            title={t('kanban.storyPoints')}
+            aria-label={t('kanban.pointsLabel', { points: formatPoints(story.totalPoints) })}
           >
             {formatPoints(story.totalPoints)}
           </span>
@@ -217,7 +219,7 @@ export function KanbanCard({
             <span
               className="kanban-avatar"
               title={assignee.fullName}
-              aria-label={`Assigned to ${assignee.fullName}`}
+              aria-label={t('kanban.assignedTo', { name: assignee.fullName })}
             >
               {assignee.avatarUrl ? (
                 <img src={assignee.avatarUrl} alt={assignee.fullName} />
@@ -233,7 +235,7 @@ export function KanbanCard({
                 <button
                   type="button"
                   className="kanban-icon-button"
-                  aria-label={`Move card #${story.ref}`}
+                  aria-label={t('kanban.moveCard', { ref: story.ref })}
                   data-card-action="true"
                   onClick={(event) => event.stopPropagation()}
                 >
@@ -249,7 +251,7 @@ export function KanbanCard({
                   onClick={(event) => event.stopPropagation()}
                 >
                   <DropdownMenu.Label className="kanban-popover-title">
-                    Reorder
+                    {t('kanban.reorder')}
                   </DropdownMenu.Label>
 
                   <DropdownMenu.Item
@@ -271,7 +273,7 @@ export function KanbanCard({
                   >
                     <span className="kanban-menu-label">
                       <KanbanIcon icon={ArrowUp} size={14} weight={500} />
-                      Move to top
+                      {t('kanban.moveToTop')}
                     </span>
                   </DropdownMenu.Item>
 
@@ -294,13 +296,13 @@ export function KanbanCard({
                   >
                     <span className="kanban-menu-label">
                       <KanbanIcon icon={ArrowDown} size={14} weight={500} />
-                      Move to bottom
+                      {t('kanban.moveToBottom')}
                     </span>
                   </DropdownMenu.Item>
 
                   <DropdownMenu.Separator className="kanban-menu-separator" />
                   <DropdownMenu.Label className="kanban-popover-title">
-                    Move to status
+                    {t('kanban.moveToStatus')}
                   </DropdownMenu.Label>
 
                   {statuses.map((targetStatus) => (
@@ -336,7 +338,7 @@ export function KanbanCard({
 
                   <DropdownMenu.Separator className="kanban-menu-separator" />
                   <DropdownMenu.Label className="kanban-popover-title">
-                    Move to swimlane
+                    {t('kanban.moveToSwimlane')}
                   </DropdownMenu.Label>
 
                   {swimlaneRows.map((lane) => (

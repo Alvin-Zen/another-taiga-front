@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Avatar, Button, Icon, OccConflictDialog } from '../../components/ui';
+import { useI18n } from '../../i18n';
 import { MarkdownEditor } from './MarkdownEditor';
 import { MarkdownProse } from './MarkdownProse';
 import {
@@ -49,6 +50,7 @@ export function StoryDetailPanel({
   onNotify,
   className,
 }: StoryDetailPanelProps) {
+  const { t } = useI18n();
   const [baseSnapshot, setBaseSnapshot] = useState<StoryDetail>(story);
   const [draft, setDraft] = useState<StoryDetail>(story);
   const [newTag, setNewTag] = useState('');
@@ -101,6 +103,22 @@ export function StoryDetailPanel({
   const computableRoles = useMemo(
     () => metadata.roles.filter((role) => role.computable),
     [metadata.roles]
+  );
+
+  const pointOptions = useMemo(() => {
+    let seenQuestion = false;
+    return metadata.points.filter((point) => {
+      if (point.name.trim() === '?') {
+        if (seenQuestion) return false;
+        seenQuestion = true;
+      }
+      return true;
+    });
+  }, [metadata.points]);
+
+  const unsetPointOption = useMemo(
+    () => pointOptions.find((point) => point.name.trim() === '?') ?? null,
+    [pointOptions]
   );
 
   const totalPoints = useMemo(() => {
@@ -312,21 +330,21 @@ export function StoryDetailPanel({
             disabled={!isDirty || isSaving}
             onClick={handleCancel}
           >
-            Cancel
+            {t('common.cancel')}
           </Button>
           <Button
             size="sm"
             variant="primary"
-            disabled={isSaving}
+            disabled={!isDirty || isSaving}
             onClick={() => void handleSave()}
           >
-            {isSaving ? 'Saving…' : 'Save changes'}
+            {isSaving ? t('storyDetail.saving') : t('common.save')}
           </Button>
           {mode === 'dock' && onOpenFullPage ? (
             <Button
               size="sm"
               variant="ghost"
-              aria-label="Open full story page"
+              aria-label={t('storyDetail.openFullPage')}
               onClick={onOpenFullPage}
             >
               <Icon icon={ExternalLink} size={14} textWeight={500} />
@@ -336,7 +354,7 @@ export function StoryDetailPanel({
             <Button
               size="sm"
               variant="ghost"
-              aria-label="Close story detail"
+              aria-label={t('storyDetail.closeDetail')}
               onClick={onClose}
             >
               <Icon icon={X} size={15} textWeight={500} />
@@ -357,7 +375,7 @@ export function StoryDetailPanel({
             <button
               type="button"
               className="sd-tag-remove"
-              aria-label="Dismiss message"
+              aria-label={t('storyDetail.dismissMessage')}
               onClick={() => setBanner(null)}
             >
               <Icon icon={X} size={14} textWeight={500} />
@@ -377,7 +395,7 @@ export function StoryDetailPanel({
                 className="sd-title-input"
                 rows={mode === 'dock' ? 2 : 1}
                 value={draft.subject}
-                placeholder="Write a clear story title"
+                placeholder={t('storyDetail.titlePlaceholder')}
                 onKeyDown={(event) => {
                   if (event.key === 'Enter') {
                     event.preventDefault();
@@ -393,9 +411,9 @@ export function StoryDetailPanel({
               />
             </div>
 
-            <section className="sd-section" aria-label="Description">
+            <section className="sd-section" aria-label={t('storyDetail.description')}>
               <div className="sd-section-header">
-                <h2 className="sd-section-title">Description</h2>
+                <h2 className="sd-section-title">{t('storyDetail.description')}</h2>
               </div>
               <MarkdownEditor
                 key={draft.id}
@@ -413,10 +431,10 @@ export function StoryDetailPanel({
               />
             </section>
 
-            <section className="sd-section" aria-label="Tasks">
+            <section className="sd-section" aria-label={t('storyDetail.tasksHeading', { count: draft.tasks.length })}>
               <div className="sd-section-header">
-                <h2 className="sd-section-title">
-                  Tasks <span className="tabular-nums">({draft.tasks.length})</span>
+                <h2 className="sd-section-title tabular-nums">
+                  {t('storyDetail.tasksHeading', { count: draft.tasks.length })}
                 </h2>
               </div>
 
@@ -455,20 +473,20 @@ export function StoryDetailPanel({
                 </ul>
               ) : (
                 <p className="sd-empty-copy">
-                  No tasks yet. Break this story into small steps below.
+                  {t('storyDetail.emptyTasks')}
                 </p>
               )}
 
               <form className="sd-inline-form" onSubmit={(e) => void handleCreateTask(e)}>
                 <label htmlFor={`sd-new-task-${activeRef}`} className="sd-sr-only">
-                  New task title
+                  {t('storyDetail.newTaskLabel')}
                 </label>
                 <input
                   id={`sd-new-task-${activeRef}`}
                   type="text"
                   className="sd-input"
                   value={newTaskSubject}
-                  placeholder="Add a task, e.g. Write unit tests"
+                  placeholder={t('storyDetail.newTaskPlaceholder')}
                   onChange={(event) => setNewTaskSubject(event.target.value)}
                 />
                 <Button
@@ -478,15 +496,15 @@ export function StoryDetailPanel({
                   disabled={isAddingTask || newTaskSubject.trim().length === 0}
                   leadingIcon={<Icon icon={Plus} size={13} textWeight={500} />}
                 >
-                  Add task
+                  {t('storyDetail.addTask')}
                 </Button>
               </form>
             </section>
 
-            <section className="sd-section" aria-label="Comments">
+            <section className="sd-section" aria-label={t('storyDetail.commentsHeading', { count: draft.comments.length })}>
               <div className="sd-section-header">
-                <h2 className="sd-section-title">
-                  Comments <span className="tabular-nums">({draft.comments.length})</span>
+                <h2 className="sd-section-title tabular-nums">
+                  {t('storyDetail.commentsHeading', { count: draft.comments.length })}
                 </h2>
               </div>
 
@@ -514,19 +532,19 @@ export function StoryDetailPanel({
                 </ul>
               ) : (
                 <p className="sd-empty-copy">
-                  No comments yet. Share context or ask a question below.
+                  {t('storyDetail.emptyComments')}
                 </p>
               )}
 
               <form className="sd-section" onSubmit={(e) => void handlePostComment(e)}>
                 <label htmlFor={`sd-new-comment-${activeRef}`} className="sd-sr-only">
-                  New comment
+                  {t('storyDetail.newCommentLabel')}
                 </label>
                 <textarea
                   id={`sd-new-comment-${activeRef}`}
                   className="sd-textarea"
                   value={newComment}
-                  placeholder="Write a comment…"
+                  placeholder={t('storyDetail.newCommentPlaceholder')}
                   onChange={(event) => setNewComment(event.target.value)}
                 />
                 <div>
@@ -537,17 +555,17 @@ export function StoryDetailPanel({
                     disabled={isPostingComment || newComment.trim().length === 0}
                     leadingIcon={<Icon icon={MessageSquare} size={13} textWeight={500} />}
                   >
-                    Post comment
+                    {t('storyDetail.postComment')}
                   </Button>
                 </div>
               </form>
             </section>
           </div>
 
-          <aside className="sd-meta-col" aria-label="Story details">
+          <aside className="sd-meta-col" aria-label={t('storyDetail.storyDetails')}>
             <div className="sd-field">
               <label htmlFor={`sd-status-${activeRef}`} className="sd-field-label">
-                Status
+                {t('storyDetail.status')}
               </label>
               <select
                 id={`sd-status-${activeRef}`}
@@ -570,7 +588,7 @@ export function StoryDetailPanel({
 
             <div className="sd-field">
               <label htmlFor={`sd-assignee-${activeRef}`} className="sd-field-label">
-                Assignee
+                {t('storyDetail.assignee')}
               </label>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 {assignedMember ? (
@@ -591,7 +609,7 @@ export function StoryDetailPanel({
                     }))
                   }
                 >
-                  <option value="">Unassigned</option>
+                  <option value="">{t('common.unassigned')}</option>
                   {metadata.members.map((member) => (
                     <option key={member.id} value={member.id}>
                       {member.fullName}
@@ -603,7 +621,7 @@ export function StoryDetailPanel({
 
             <div className="sd-field">
               <label htmlFor={`sd-sprint-${activeRef}`} className="sd-field-label">
-                Sprint
+                {t('storyDetail.sprint')}
               </label>
               <select
                 id={`sd-sprint-${activeRef}`}
@@ -616,7 +634,7 @@ export function StoryDetailPanel({
                   }))
                 }
               >
-                <option value="">Backlog</option>
+                <option value="">{t('backlog.poolTitle')}</option>
                 {metadata.sprints.map((sprint) => (
                   <option key={sprint.id} value={sprint.id}>
                     {sprint.name}
@@ -627,7 +645,7 @@ export function StoryDetailPanel({
 
             <div className="sd-field">
               <label htmlFor={`sd-swimlane-${activeRef}`} className="sd-field-label">
-                Swimlane
+                {t('storyDetail.swimlane')}
               </label>
               <select
                 id={`sd-swimlane-${activeRef}`}
@@ -640,7 +658,7 @@ export function StoryDetailPanel({
                   }))
                 }
               >
-                <option value="">Unassigned swimlane</option>
+                <option value="">{t('storyDetail.unassignedSwimlane')}</option>
                 {metadata.swimlanes.map((lane) => (
                   <option key={lane.id} value={lane.id}>
                     {lane.name}
@@ -651,7 +669,7 @@ export function StoryDetailPanel({
 
             {computableRoles.length > 0 ? (
               <div className="sd-section">
-                <span className="sd-field-label">Points by role</span>
+                <span className="sd-field-label">{t('storyDetail.pointsByRole')}</span>
                 <div className="sd-points-grid">
                   {computableRoles.map((role) => (
                     <div key={role.id} className="sd-field">
@@ -667,7 +685,9 @@ export function StoryDetailPanel({
                         value={
                           draft.points[String(role.id)] === null ||
                           draft.points[String(role.id)] === undefined
-                            ? ''
+                            ? unsetPointOption
+                              ? String(unsetPointOption.id)
+                              : ''
                             : String(draft.points[String(role.id)])
                         }
                         onChange={(event) => {
@@ -681,8 +701,8 @@ export function StoryDetailPanel({
                           }));
                         }}
                       >
-                        <option value="">?</option>
-                        {metadata.points.map((point) => (
+                        {!unsetPointOption ? <option value="">?</option> : null}
+                        {pointOptions.map((point) => (
                           <option key={point.id} value={point.id}>
                             {point.name}
                           </option>
@@ -695,7 +715,7 @@ export function StoryDetailPanel({
             ) : null}
 
             <div className="sd-section">
-              <span className="sd-field-label">Tags</span>
+              <span className="sd-field-label">{t('storyDetail.tags')}</span>
               {draft.tags.length > 0 ? (
                 <div className="sd-tags-list">
                   {draft.tags.map((tag) => (
@@ -704,7 +724,7 @@ export function StoryDetailPanel({
                       <button
                         type="button"
                         className="sd-tag-remove"
-                        aria-label={`Remove tag ${tag}`}
+                        aria-label={t('storyDetail.removeTag', { tag })}
                         onClick={() => handleRemoveTag(tag)}
                       >
                         <Icon icon={X} size={12} textWeight={500} />
@@ -715,18 +735,18 @@ export function StoryDetailPanel({
               ) : null}
               <form className="sd-tag-form" onSubmit={handleAddTag}>
                 <label htmlFor={`sd-new-tag-${activeRef}`} className="sd-sr-only">
-                  Add tag
+                  {t('storyDetail.newTagLabel')}
                 </label>
                 <input
                   id={`sd-new-tag-${activeRef}`}
                   type="text"
                   className="sd-input"
                   value={newTag}
-                  placeholder="Add tag, e.g. frontend"
+                  placeholder={t('storyDetail.newTagPlaceholder')}
                   onChange={(event) => setNewTag(event.target.value)}
                 />
                 <Button type="submit" size="sm" variant="secondary">
-                  Add
+                  {t('storyDetail.add')}
                 </Button>
               </form>
             </div>
@@ -743,18 +763,18 @@ export function StoryDetailPanel({
                     }))
                   }
                 />
-                <span>Mark story as blocked</span>
+                <span>{t('storyDetail.markBlocked')}</span>
               </label>
               {draft.isBlocked ? (
                 <div className="sd-field">
                   <label htmlFor={`sd-blocked-note-${activeRef}`} className="sd-field-label">
-                    Blocked reason
+                    {t('storyDetail.blockedReason')}
                   </label>
                   <textarea
                     id={`sd-blocked-note-${activeRef}`}
                     className="sd-textarea"
                     value={draft.blockedNote}
-                    placeholder="Describe what is blocking progress"
+                    placeholder={t('storyDetail.blockedReasonPlaceholder')}
                     onChange={(event) =>
                       setDraft((prev) => ({
                         ...prev,
