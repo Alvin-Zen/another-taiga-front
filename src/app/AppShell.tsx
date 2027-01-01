@@ -230,7 +230,7 @@ export function AppShell({
 
             {/* View switcher (Kanban / Backlog / Epics) */}
             {projectSlug && (
-              <nav className="shell-view-tabs" aria-label="View switcher">
+              <nav className="shell-view-tabs" aria-label={locale === 'zh' ? '视图切换' : 'View switcher'}>
                 {VIEW_TABS.map((tab) => {
                   const isActive = activeView === tab.key;
                   return (

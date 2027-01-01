@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useI18n } from '../../i18n';
 import { monitorForElements } from '@atlaskit/pragmatic-drag-and-drop/element/adapter';
 import { AlertTriangle, ChevronDown, ChevronRight } from 'lucide-react';
 import { isInsideModalOrMenuRole } from '../command-palette/activeStoryTarget';
@@ -229,6 +230,7 @@ export function KanbanBoard({
   onVisibleStoryRefsChange,
   activePeekRef,
 }: KanbanBoardProps) {
+  const { t } = useI18n();
   const [rootEl, setRootEl] = useState<HTMLElement | null>(null);
   const [stories, setStories] = useState<KanbanUserStory[]>(() => [...initialStories]);
   const storiesRef = useRef<KanbanUserStory[]>([...initialStories]);
@@ -669,7 +671,7 @@ export function KanbanBoard({
       className="kanban-root"
       data-density={density}
       dir={dir}
-      aria-label="Kanban board"
+      aria-label={t('kanban.boardLabel')}
     >
       {/* Pre-mounted stable polite live region (WCAG 4.1.3) */}
       <div
@@ -686,7 +688,7 @@ export function KanbanBoard({
         className="kanban-viewport"
         data-testid="kanban-viewport"
         role="region"
-        aria-label="Kanban matrix scroll area"
+        aria-label={t('kanban.matrixScrollArea')}
         tabIndex={0}
       >
         <div
@@ -699,7 +701,7 @@ export function KanbanBoard({
           {/* Sticky Header Row */}
           <div className="kanban-header-row" role="row">
             <div className="kanban-corner-cell" role="columnheader" data-testid="kanban-corner-cell">
-              <span>Swimlane</span>
+              <span>{t('kanban.swimlane')}</span>
               <span className="tabular-nums" style={{ color: 'var(--kb-text-muted)' }}>
                 {stories.length}
               </span>

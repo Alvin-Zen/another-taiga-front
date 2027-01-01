@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { Check, X } from 'lucide-react';
+import { useI18n } from '../../../i18n';
 import { formatPoints, getComputableRoles } from '../capacity';
 import type { QuickPickerType } from '../shortcuts';
 import type {
@@ -28,12 +29,19 @@ export interface QuickPickerProps {
   onClose: () => void;
 }
 
-const PICKER_TITLES: Record<QuickPickerType, string> = {
-  status: 'Change status',
-  assignee: 'Assign owner',
-  points: 'Set story points',
-  milestone: 'Move to sprint',
-  epic: 'Toggle epic',
+const PICKER_TITLE_KEYS: Record<
+  QuickPickerType,
+  | 'backlog.picker.status'
+  | 'backlog.picker.assignee'
+  | 'backlog.picker.points'
+  | 'backlog.picker.milestone'
+  | 'backlog.picker.epic'
+> = {
+  status: 'backlog.picker.status',
+  assignee: 'backlog.picker.assignee',
+  points: 'backlog.picker.points',
+  milestone: 'backlog.picker.milestone',
+  epic: 'backlog.picker.epic',
 };
 
 /**
@@ -48,6 +56,8 @@ export function QuickPicker({
   onApply,
   onClose,
 }: QuickPickerProps) {
+  const { t } = useI18n();
+  const pickerTitle = t(PICKER_TITLE_KEYS[pickerType]);
   const [activeIndex, setActiveIndex] = useState(0);
   const [selectedRoleId, setSelectedRoleId] = useState<number | null>(() => {
     const roles = getComputableRoles(project.roles);
@@ -80,7 +90,7 @@ export function QuickPicker({
       return [
         {
           id: 'assignee-none',
-          label: 'Unassigned',
+          label: t('common.unassigned'),
           selected: story.assignedTo === null,
           onSelect: () => onApply({ assignedTo: null }, `Unassigned #${story.ref}`),
         },
@@ -102,7 +112,7 @@ export function QuickPicker({
       return [
         {
           id: 'milestone-backlog',
-          label: 'Backlog (Unscheduled)',
+          label: t('backlog.unscheduled'),
           selected: story.milestone === null,
           onSelect: () =>
             onApply({ milestone: null }, `Moved #${story.ref} to Backlog`),
@@ -113,7 +123,7 @@ export function QuickPicker({
           .map((milestone) => ({
             id: `milestone-${milestone.id}`,
             label: milestone.name,
-            meta: milestone.closed ? 'Closed' : milestone.estimatedFinish,
+            meta: milestone.closed ? t('backlog.closed') : milestone.estimatedFinish,
             selected: story.milestone === milestone.id,
             onSelect: () =>
               onApply(
@@ -241,7 +251,7 @@ export function QuickPicker({
         <Dialog.Content
           className="backlog-picker"
           aria-describedby={undefined}
-          aria-label={`${PICKER_TITLES[pickerType]} for story #${story.ref}`}
+          aria-label={`${pickerTitle} · #${story.ref}`}
           data-testid={`quick-picker-${pickerType}`}
           onOpenAutoFocus={(event) => {
             event.preventDefault();
@@ -251,7 +261,7 @@ export function QuickPicker({
           <div className="backlog-picker-header">
             <Dialog.Title asChild>
               <span>
-                {PICKER_TITLES[pickerType]} · <span className="backlog-tabular">#{story.ref}</span>
+                {pickerTitle} · <span className="backlog-tabular">#{story.ref}</span>
               </span>
             </Dialog.Title>
             <Dialog.Close asChild>
@@ -259,7 +269,7 @@ export function QuickPicker({
                 type="button"
                 className="backlog-search-clear"
                 style={{ position: 'static' }}
-                aria-label="Close picker"
+                aria-label={t('backlog.picker.closePicker')}
               >
                 <X size={14} strokeWidth={2} absoluteStrokeWidth aria-hidden="true" />
               </button>
@@ -269,7 +279,7 @@ export function QuickPicker({
           {pickerType === 'points' && computableRoles.length > 1 && (
             <div
               role="tablist"
-              aria-label="Computable roles"
+              aria-label={t('backlog.picker.computableRoles')}
               style={{
                 display: 'flex',
                 flexWrap: 'wrap',
@@ -303,11 +313,11 @@ export function QuickPicker({
           <ul
             className="backlog-picker-list"
             role="listbox"
-            aria-label={PICKER_TITLES[pickerType]}
+            aria-label={pickerTitle}
             onKeyDown={handleListKeyDown}
           >
             {options.length === 0 ? (
-              <li className="backlog-empty-state">No options available.</li>
+              <li className="backlog-empty-state">{t('backlog.picker.noOptions')}</li>
             ) : (
               options.map((opt, idx) => (
                 <li key={opt.id} role="none">

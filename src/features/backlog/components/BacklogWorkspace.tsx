@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useI18n } from '../../../i18n';
 import {
   ArrowRightLeft,
   Columns2,
@@ -138,6 +139,7 @@ export function BacklogWorkspace({
   onVisibleStoryRefsChange,
   activePeekRef,
 }: BacklogWorkspaceProps) {
+  const { t } = useI18n();
   const [stories, setStories] = useState<BacklogStory[]>(initialStories);
   const [milestones, setMilestones] = useState<BacklogMilestone[]>(initialMilestones);
   const [viewMode, setViewModeState] = useState<BacklogViewMode>(
@@ -788,7 +790,7 @@ export function BacklogWorkspace({
               onClick={() => setViewMode('single')}
             >
               <List size={14} strokeWidth={2} absoluteStrokeWidth aria-hidden="true" />
-              <span>Single list</span>
+              <span>{t('backlog.singleList')}</span>
             </button>
             <button
               type="button"
@@ -804,7 +806,7 @@ export function BacklogWorkspace({
                 absoluteStrokeWidth
                 aria-hidden="true"
               />
-              <span>Split planning</span>
+              <span>{t('backlog.splitPlanning')}</span>
             </button>
           </div>
 
@@ -921,7 +923,7 @@ export function BacklogWorkspace({
             <section className="backlog-pane" aria-label="Backlog pool">
               <div className="backlog-pane-header">
                 <div className="backlog-pane-title-group">
-                  <h2 className="backlog-pane-title">Backlog Pool</h2>
+                  <h2 className="backlog-pane-title">{t('backlog.poolTitle')}</h2>
                   <span className="backlog-count-pill backlog-tabular">
                     {backlogStories.length}
                   </span>
@@ -934,7 +936,7 @@ export function BacklogWorkspace({
                 density={density}
                 containerMilestoneId={null}
                 label="Backlog stories"
-                emptyText="No stories in the backlog pool."
+                emptyText={t('backlog.emptyPool')}
                 selectedIds={selectedIds}
                 focusedRef={focusedRef}
                 focusRequestToken={focusRequestToken}
@@ -1103,7 +1105,7 @@ export function BacklogWorkspace({
             >
               <div className="backlog-pane-header">
                 <div className="backlog-pane-title-group">
-                  <h2 className="backlog-pane-title">Backlog Pool</h2>
+                  <h2 className="backlog-pane-title">{t('backlog.poolTitle')}</h2>
                   <span className="backlog-count-pill backlog-tabular">
                     {backlogStories.length}
                   </span>
@@ -1115,7 +1117,7 @@ export function BacklogWorkspace({
                 density={density}
                 containerMilestoneId={null}
                 label="Backlog stories"
-                emptyText="No stories in the backlog pool."
+                emptyText={t('backlog.emptyPool')}
                 selectedIds={selectedIds}
                 focusedRef={focusedRef}
                 focusRequestToken={focusRequestToken}
