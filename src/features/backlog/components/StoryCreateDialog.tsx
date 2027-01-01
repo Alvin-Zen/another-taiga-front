@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
+import { useI18n } from '../../../i18n';
 import type { BacklogMilestone, BacklogStatus } from '../types';
+import '../backlog.css';
 
 export interface StoryCreateDialogProps {
   open: boolean;
@@ -24,6 +26,7 @@ export function StoryCreateDialog({
   defaultMilestoneId,
   onCreate,
 }: StoryCreateDialogProps) {
+  const { t } = useI18n();
   const [mode, setMode] = useState<'single' | 'bulk'>('single');
   const [singleTitle, setSingleTitle] = useState('');
   const [bulkText, setBulkText] = useState('');
@@ -83,8 +86,8 @@ export function StoryCreateDialog({
     if (titles.length === 0) {
       setError(
         mode === 'single'
-          ? 'Enter a story title before creating.'
-          : 'Enter at least one story title (one per line).'
+          ? t('backlog.createStory.titleRequired')
+          : t('backlog.createStory.bulkRequired')
       );
       if (mode === 'single') {
         singleInputRef.current?.focus();
@@ -104,7 +107,7 @@ export function StoryCreateDialog({
       });
       resetAndClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to create stories.');
+      setError(err instanceof Error ? err.message : t('backlog.createStory.createError'));
     } finally {
       setSubmitting(false);
     }
@@ -121,14 +124,14 @@ export function StoryCreateDialog({
           <form onSubmit={handleSubmit}>
             <div className="backlog-dialog-header">
               <Dialog.Title className="backlog-dialog-title">
-                Create User Stories
+                {t('backlog.createStory.title')}
               </Dialog.Title>
               <Dialog.Close asChild>
                 <button
                   type="button"
                   className="backlog-search-clear"
                   style={{ position: 'static' }}
-                  aria-label="Close dialog"
+                  aria-label={t('backlog.createStory.closeDialog')}
                 >
                   <X size={16} strokeWidth={2} absoluteStrokeWidth aria-hidden="true" />
                 </button>
@@ -136,7 +139,7 @@ export function StoryCreateDialog({
             </div>
 
             <div className="backlog-dialog-body">
-              <div role="tablist" aria-label="Creation mode" className="backlog-toolbar-group">
+              <div role="tablist" aria-label={t('backlog.createStory.modeLabel')} className="backlog-toolbar-group">
                 <button
                   type="button"
                   role="tab"
@@ -147,7 +150,7 @@ export function StoryCreateDialog({
                     setError(null);
                   }}
                 >
-                  Single story
+                  {t('backlog.createStory.singleMode')}
                 </button>
                 <button
                   type="button"
@@ -159,13 +162,13 @@ export function StoryCreateDialog({
                     setError(null);
                   }}
                 >
-                  Bulk create
+                  {t('backlog.createStory.bulkMode')}
                 </button>
               </div>
 
               {mode === 'single' ? (
                 <div className="backlog-field">
-                  <label htmlFor="backlog-story-title">Story title</label>
+                  <label htmlFor="backlog-story-title">{t('backlog.createStory.titleLabel')}</label>
                   <input
                     ref={singleInputRef}
                     id="backlog-story-title"
@@ -176,13 +179,13 @@ export function StoryCreateDialog({
                     onChange={(e) => setSingleTitle(e.target.value)}
                     aria-invalid={error ? 'true' : undefined}
                     aria-describedby={error ? 'backlog-create-error' : undefined}
-                    placeholder="e.g. Add role capacity indicator to sprint view"
+                    placeholder={t('backlog.createStory.titlePlaceholder')}
                   />
                 </div>
               ) : (
                 <div className="backlog-field">
                   <label htmlFor="backlog-bulk-stories">
-                    Story titles (one per line)
+                    {t('backlog.createStory.bulkLabel')}
                   </label>
                   <textarea
                     ref={bulkInputRef}
@@ -193,14 +196,14 @@ export function StoryCreateDialog({
                     onChange={(e) => setBulkText(e.target.value)}
                     aria-invalid={error ? 'true' : undefined}
                     aria-describedby={error ? 'backlog-create-error' : undefined}
-                    placeholder={'First story title\nSecond story title\nThird story title'}
+                    placeholder={t('backlog.createStory.bulkPlaceholder')}
                   />
                 </div>
               )}
 
               <div className="backlog-form-row">
                 <div className="backlog-field">
-                  <label htmlFor="backlog-create-status">Initial status</label>
+                  <label htmlFor="backlog-create-status">{t('backlog.createStory.initialStatus')}</label>
                   <select
                     id="backlog-create-status"
                     name="status"
@@ -217,7 +220,7 @@ export function StoryCreateDialog({
                 </div>
 
                 <div className="backlog-field">
-                  <label htmlFor="backlog-create-milestone">Destination</label>
+                  <label htmlFor="backlog-create-milestone">{t('backlog.createStory.destination')}</label>
                   <select
                     id="backlog-create-milestone"
                     name="milestone"
@@ -225,7 +228,7 @@ export function StoryCreateDialog({
                     value={milestoneId}
                     onChange={(e) => setMilestoneId(e.target.value)}
                   >
-                    <option value="">Backlog (Unscheduled)</option>
+                    <option value="">{t('backlog.createStory.backlogOption')}</option>
                     {milestones.map((m) => (
                       <option key={m.id} value={m.id}>
                         {m.name}
@@ -244,14 +247,16 @@ export function StoryCreateDialog({
 
             <div className="backlog-dialog-footer">
               <button type="button" className="backlog-btn" onClick={resetAndClose}>
-                Cancel
+                {t('common.cancel')}
               </button>
               <button
                 type="submit"
                 className="backlog-btn backlog-btn-primary"
                 disabled={submitting}
               >
-                {mode === 'single' ? 'Create story' : 'Create stories'}
+                {mode === 'single'
+                  ? t('backlog.createStory.submitSingle')
+                  : t('backlog.createStory.submitBulk')}
               </button>
             </div>
           </form>

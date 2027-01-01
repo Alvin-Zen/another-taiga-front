@@ -4,7 +4,7 @@ import { ExternalLink, RefreshCw } from 'lucide-react';
 import { Avatar, Button, Icon } from '../../components/ui';
 import { isRtlLanguage, type RuntimeConfig } from '../../config/runtimeConfig';
 import { usePreferences } from '../../app/PreferencesContext';
-import { I18nProvider, t, type SupportedLocale } from '../../i18n';
+import { t, type SupportedLocale } from '../../i18n';
 import { useAuth } from '../auth';
 import {
   BacklogWorkspace,
@@ -90,7 +90,7 @@ function WorkspaceErrorBanner({
 }: {
   locale: SupportedLocale;
   message: string;
-  legacyUrl: string;
+  legacyUrl: string | null;
   onRetry?: () => void;
 }) {
   return (
@@ -108,18 +108,20 @@ function WorkspaceErrorBanner({
             <span>{locale === 'zh' ? '重试' : 'Retry'}</span>
           </Button>
         )}
-        <a
-          href={legacyUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="ui-btn"
-          data-variant="secondary"
-          data-size="sm"
-          data-trailing-icon="true"
-        >
-          <span>{t(locale, 'openLegacyTaiga')}</span>
-          <Icon icon={ExternalLink} size={13} textWeight={500} directional />
-        </a>
+        {legacyUrl && (
+          <a
+            href={legacyUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="ui-btn"
+            data-variant="secondary"
+            data-size="sm"
+            data-trailing-icon="true"
+          >
+            <span>{t(locale, 'openLegacyTaiga')}</span>
+            <Icon icon={ExternalLink} size={13} textWeight={500} directional />
+          </a>
+        )}
       </div>
     </div>
   );
@@ -135,7 +137,7 @@ export interface ConnectedWorkspaceBaseProps {
   projectError?: Error | null;
   onRetryProject?: () => void;
   search: WorkspaceSearch;
-  legacyUrl: string;
+  legacyUrl: string | null;
   activePeekRef: number | null;
   onTogglePeek: (storyRef: number) => void;
   onPeekChange?: (peek: string | null) => void;
@@ -555,9 +557,7 @@ export function ConnectedBacklogView({
 }
 
 export function ConnectedEpicsView({
-  config,
   locale,
-  languageTag,
   projectSlug,
   projectMeta,
   isProjectLoading,
@@ -651,17 +651,15 @@ export function ConnectedEpicsView({
           onRetry={handleRetryAll}
         />
       ) : (
-        <I18nProvider config={config} language={languageTag}>
-          <EpicsWorkspace
-            project={epicsData.epicsProject}
-            initialEpics={epicsData.epics}
-            initialDensity={density}
-            onDensityChange={setDensity}
-            embeddedInShell
-            activePeekRef={activePeekRef}
-            adapter={adapter}
-          />
-        </I18nProvider>
+        <EpicsWorkspace
+          project={epicsData.epicsProject}
+          initialEpics={epicsData.epics}
+          initialDensity={density}
+          onDensityChange={setDensity}
+          embeddedInShell
+          activePeekRef={activePeekRef}
+          adapter={adapter}
+        />
       )}
     </section>
   );
@@ -676,7 +674,7 @@ export interface ConnectedStoryDetailViewProps {
   isProjectLoading: boolean;
   projectError?: Error | null;
   onRetryProject?: () => void;
-  legacyUrl: string;
+  legacyUrl: string | null;
   onBack?: () => void;
 }
 
@@ -782,18 +780,20 @@ export function ConnectedStoryDetailView({
               <span>{t(locale, 'backToKanban')}</span>
             </Button>
           )}
-          <a
-            href={legacyUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="ui-btn"
-            data-variant="secondary"
-            data-size="sm"
-            data-trailing-icon="true"
-          >
-            <span>{t(locale, 'openLegacyTaiga')}</span>
-            <Icon icon={ExternalLink} size={13} textWeight={500} directional />
-          </a>
+          {legacyUrl && (
+            <a
+              href={legacyUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="ui-btn"
+              data-variant="secondary"
+              data-size="sm"
+              data-trailing-icon="true"
+            >
+              <span>{t(locale, 'openLegacyTaiga')}</span>
+              <Icon icon={ExternalLink} size={13} textWeight={500} directional />
+            </a>
+          )}
         </div>
       </div>
     );
@@ -821,7 +821,7 @@ export interface ConnectedPeekStoryContentProps {
   locale: SupportedLocale;
   peekRef: number;
   projectMeta?: ProjectMetadataCacheEntry;
-  legacyUrl: string;
+  legacyUrl: string | null;
 }
 
 export function ConnectedPeekStoryContent({
@@ -914,18 +914,20 @@ export function ConnectedPeekStoryContent({
               <span>{locale === 'zh' ? '重试' : 'Retry'}</span>
             </Button>
           )}
-          <a
-            href={legacyUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="ui-btn"
-            data-variant="secondary"
-            data-size="sm"
-            data-trailing-icon="true"
-          >
-            <span>{t(locale, 'openLegacyTaiga')}</span>
-            <Icon icon={ExternalLink} size={13} textWeight={500} directional />
-          </a>
+          {legacyUrl && (
+            <a
+              href={legacyUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="ui-btn"
+              data-variant="secondary"
+              data-size="sm"
+              data-trailing-icon="true"
+            >
+              <span>{t(locale, 'openLegacyTaiga')}</span>
+              <Icon icon={ExternalLink} size={13} textWeight={500} directional />
+            </a>
+          )}
         </div>
       </div>
     );
@@ -953,19 +955,15 @@ export function ConnectedPeekStoryContent({
 }
 
 export interface ConnectedPeekEpicContentProps {
-  config: RuntimeConfig;
   locale: SupportedLocale;
-  languageTag: string;
   peekRef: number;
   projectMeta?: ProjectMetadataCacheEntry;
-  legacyUrl: string;
+  legacyUrl: string | null;
   onInspectStory?: (storyRef: number) => void;
 }
 
 export function ConnectedPeekEpicContent({
-  config,
   locale,
-  languageTag,
   peekRef,
   projectMeta,
   legacyUrl,
@@ -1037,18 +1035,20 @@ export function ConnectedPeekEpicContent({
               <span>{isZh ? '重试' : 'Retry'}</span>
             </Button>
           )}
-          <a
-            href={legacyUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="ui-btn"
-            data-variant="secondary"
-            data-size="sm"
-            data-trailing-icon="true"
-          >
-            <span>{t(locale, 'openLegacyTaiga')}</span>
-            <Icon icon={ExternalLink} size={13} textWeight={500} directional />
-          </a>
+          {legacyUrl && (
+            <a
+              href={legacyUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="ui-btn"
+              data-variant="secondary"
+              data-size="sm"
+              data-trailing-icon="true"
+            >
+              <span>{t(locale, 'openLegacyTaiga')}</span>
+              <Icon icon={ExternalLink} size={13} textWeight={500} directional />
+            </a>
+          )}
         </div>
       </div>
     );
@@ -1069,9 +1069,8 @@ export function ConnectedPeekEpicContent({
   const progress = computeEpicProgress(linkedStories);
 
   return (
-    <I18nProvider config={config} language={languageTag}>
-      <div className="ws-peek-scroll">
-        <article className="ws-epic-peek" aria-label={epic.subject}>
+    <div className="ws-peek-scroll">
+      <article className="ws-epic-peek" aria-label={epic.subject}>
           <header className="ws-epic-peek-head">
             <div className="ws-epic-peek-badges">
               <span
@@ -1164,22 +1163,23 @@ export function ConnectedPeekEpicContent({
             )}
           </section>
 
-          <div className="ws-epic-peek-actions">
-            <a
-              href={legacyUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="ui-btn"
-              data-variant="secondary"
-              data-size="sm"
-              data-trailing-icon="true"
-            >
-              <span>{t(locale, 'openLegacyTaiga')}</span>
-              <Icon icon={ExternalLink} size={13} textWeight={500} directional />
-            </a>
-          </div>
+          {legacyUrl && (
+            <div className="ws-epic-peek-actions">
+              <a
+                href={legacyUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="ui-btn"
+                data-variant="secondary"
+                data-size="sm"
+                data-trailing-icon="true"
+              >
+                <span>{t(locale, 'openLegacyTaiga')}</span>
+                <Icon icon={ExternalLink} size={13} textWeight={500} directional />
+              </a>
+            </div>
+          )}
         </article>
       </div>
-    </I18nProvider>
   );
 }

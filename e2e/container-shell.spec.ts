@@ -140,9 +140,8 @@ test.describe('Real rootless nginx:alpine container & AppShell E2E', () => {
       ).toBe('40px');
       await page.getByRole('button', { name: 'Toggle row density' }).click();
 
-      // Legacy escape door preserves current path
-      const legacyHref = await page.locator('.shell-legacy-link').getAttribute('href');
-      expect(legacyHref).toContain('/project/demo-project/kanban');
+      // Legacy escape door is hidden when legacyUrl is unconfigured (prevents self-referencing loop)
+      await expect(page.locator('.shell-legacy-link')).toHaveCount(0);
 
       // Desktop Push-Aside resizable PeekDock (?peek=us-42) + real KanbanBoard + real StoryDetailPanel
       await expect(page.getByText('Zero-rebuild /conf.json container runtime contract').first()).toBeVisible();

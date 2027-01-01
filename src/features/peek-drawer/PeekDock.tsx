@@ -35,7 +35,7 @@ export interface PeekDockProps {
   peekRef: number;
   /** Entity kind being previewed in the dock (defaults to `'us'`). */
   peekKind?: 'us' | 'epic';
-  legacyUrl: string;
+  legacyUrl: string | null;
   locale: SupportedLocale;
   /** Visible story refs in current view order for `J`/`K` traversal (0ms instant swap). */
   visibleStoryRefs?: readonly number[];
@@ -523,19 +523,21 @@ export function PeekDock({
                 <span>·</span>
                 <span>{isNarrow ? 'Overlay Drawer' : `${clampedWidth}px Push-Aside`}</span>
               </div>
-              <div className="peek-dock-placeholder-actions">
-                <a
-                  href={legacyUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="ui-btn"
-                  data-variant="secondary"
-                  data-size="sm"
-                >
-                  <span>{t(locale, 'openLegacyTaiga')}</span>
-                  <Icon icon={ExternalLink} size={13} textWeight={500} directional />
-                </a>
-              </div>
+              {legacyUrl && (
+                <div className="peek-dock-placeholder-actions">
+                  <a
+                    href={legacyUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="ui-btn"
+                    data-variant="secondary"
+                    data-size="sm"
+                  >
+                    <span>{t(locale, 'openLegacyTaiga')}</span>
+                    <Icon icon={ExternalLink} size={13} textWeight={500} directional />
+                  </a>
+                </div>
+              )}
             </div>
           )}
         </div>

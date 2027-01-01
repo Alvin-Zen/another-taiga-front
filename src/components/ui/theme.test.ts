@@ -273,4 +273,27 @@ describe('DESIGN.md §2–§5 CSS token & motion contracts', () => {
       }
     }
   });
+
+  it('scopes backlog --bl-* tokens to portaled dialogs and quick pickers in light and dark themes', () => {
+    const backlogCss = stripCssComments(
+      fs.readFileSync(path.resolve(__dirname, '../../features/backlog/backlog.css'), 'utf8')
+    );
+
+    const lightTokenBlock = backlogCss.match(
+      /\.backlog-root\s*,\s*\.backlog-dialog-content\s*,\s*\.backlog-picker\s*\{([^}]+)\}/
+    )?.[1];
+    expect(lightTokenBlock).toBeTruthy();
+    expect(lightTokenBlock).toContain('--bl-surface-popover:');
+    expect(lightTokenBlock).toContain('--bl-shadow-border:');
+    expect(lightTokenBlock).toContain('--bl-radius-dialog:');
+    expect(lightTokenBlock).toContain('--bl-accent:');
+    expect(lightTokenBlock).toContain('--bl-control-h:');
+
+    const darkTokenBlock = backlogCss.match(
+      /\[data-theme='dark'\]\s+\.backlog-dialog-content[\s\S]*?\[data-theme='dark'\]\s+\.backlog-picker[^{]*\{([^}]+)\}/
+    )?.[1];
+    expect(darkTokenBlock).toBeTruthy();
+    expect(darkTokenBlock).toContain('--bl-surface-popover:');
+    expect(darkTokenBlock).toContain('--bl-shadow-border:');
+  });
 });
