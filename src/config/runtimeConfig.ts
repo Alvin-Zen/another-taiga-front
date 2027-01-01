@@ -7,6 +7,7 @@ import { z } from 'zod';
 export const RuntimeConfigSchema = z.object({
   api: z.string().min(1),
   eventsUrl: z.string().min(1).nullable().default(null),
+  legacyUrl: z.string().min(1).nullable().optional(),
   eventsMaxMissedHeartbeats: z.number().int().positive().default(5),
   eventsHeartbeatIntervalTime: z.number().int().positive().default(60_000),
   eventsReconnectTryInterval: z.number().int().positive().default(10_000),

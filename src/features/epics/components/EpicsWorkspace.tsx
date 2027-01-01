@@ -70,6 +70,19 @@ export function EpicsWorkspace({
   const [occConflict, setOccConflict] = useState<EpicOccConflictError | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
+  useEffect(() => {
+    setEpics(initialEpics);
+    setActiveRef((prev) =>
+      prev !== null && initialEpics.some((item) => item.ref === prev)
+        ? prev
+        : (initialEpics[0]?.ref ?? null)
+    );
+  }, [initialEpics]);
+
+  useEffect(() => {
+    setDensity(initialDensity);
+  }, [initialDensity]);
+
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   const statusMap = useMemo(

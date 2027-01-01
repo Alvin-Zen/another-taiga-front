@@ -1,6 +1,7 @@
 {
   "api": "${TAIGA_API_URL}",
   "eventsUrl": ${TAIGA_EVENTS_URL},
+  "legacyUrl": ${TAIGA_LEGACY_URL},
   "eventsMaxMissedHeartbeats": ${TAIGA_EVENTS_MAX_MISSED_HEARTBEATS},
   "eventsHeartbeatIntervalTime": ${TAIGA_EVENTS_HEARTBEAT_INTERVAL_TIME},
   "eventsReconnectTryInterval": ${TAIGA_EVENTS_RECONNECT_TRY_INTERVAL},

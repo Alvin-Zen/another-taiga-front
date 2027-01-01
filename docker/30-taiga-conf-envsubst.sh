@@ -44,12 +44,46 @@ normalize_pos_int() {
   esac
 }
 
-TAIGA_API_URL="$(json_escape "${TAIGA_API_URL:-/api/v1/}")"
+normalize_subpath() {
+  sp="${1:-}"
+  sp="${sp%/}"
+  if [ -z "$sp" ] || [ "$sp" = "/" ]; then
+    printf ''
+  else
+    case "$sp" in
+      /*) printf '%s' "$sp" ;;
+      *) printf '/%s' "$sp" ;;
+    esac
+  fi
+}
 
-if [ -z "${TAIGA_EVENTS_URL:-}" ] || [ "${TAIGA_EVENTS_URL:-}" = "null" ]; then
-  TAIGA_EVENTS_URL="null"
+NORMALIZED_SUBPATH="$(normalize_subpath "${TAIGA_SUBPATH:-}")"
+
+# Support both TAIGA_API_URL and upstream taiga-docker TAIGA_URL + TAIGA_SUBPATH
+if [ -n "${TAIGA_API_URL:-}" ]; then
+  RESOLVED_API_URL="$TAIGA_API_URL"
+elif [ -n "${TAIGA_URL:-}" ]; then
+  RESOLVED_API_URL="${TAIGA_URL%/}${NORMALIZED_SUBPATH}/api/v1/"
 else
+  RESOLVED_API_URL="${NORMALIZED_SUBPATH}/api/v1/"
+fi
+TAIGA_API_URL="$(json_escape "$RESOLVED_API_URL")"
+
+# Support both TAIGA_EVENTS_URL and upstream taiga-docker TAIGA_WEBSOCKETS_URL + TAIGA_SUBPATH
+if [ "${TAIGA_EVENTS_URL:-}" = "null" ]; then
+  TAIGA_EVENTS_URL="null"
+elif [ -n "${TAIGA_EVENTS_URL:-}" ]; then
   TAIGA_EVENTS_URL="\"$(json_escape "$TAIGA_EVENTS_URL")\""
+elif [ -n "${TAIGA_WEBSOCKETS_URL:-}" ]; then
+  TAIGA_EVENTS_URL="\"$(json_escape "${TAIGA_WEBSOCKETS_URL%/}${NORMALIZED_SUBPATH}/events")\""
+else
+  TAIGA_EVENTS_URL="null"
+fi
+
+if [ -z "${TAIGA_LEGACY_URL:-}" ] || [ "${TAIGA_LEGACY_URL:-}" = "null" ]; then
+  TAIGA_LEGACY_URL="null"
+else
+  TAIGA_LEGACY_URL="\"$(json_escape "$TAIGA_LEGACY_URL")\""
 fi
 
 TAIGA_EVENTS_MAX_MISSED_HEARTBEATS="$(normalize_pos_int "${TAIGA_EVENTS_MAX_MISSED_HEARTBEATS:-}" "5")"
@@ -81,6 +115,7 @@ TAIGA_ENABLE_OIDC_AUTH="$(normalize_bool "${TAIGA_ENABLE_OIDC_AUTH:-$TAIGA_ENABL
 export \
   TAIGA_API_URL \
   TAIGA_EVENTS_URL \
+  TAIGA_LEGACY_URL \
   TAIGA_EVENTS_MAX_MISSED_HEARTBEATS \
   TAIGA_EVENTS_HEARTBEAT_INTERVAL_TIME \
   TAIGA_EVENTS_RECONNECT_TRY_INTERVAL \
@@ -95,7 +130,7 @@ export \
   TAIGA_ENABLE_OIDC_AUTH
 
 # Render only explicitly allow-listed TAIGA_* variables to avoid clobbering JSON literals
-envsubst '${TAIGA_API_URL} ${TAIGA_EVENTS_URL} ${TAIGA_EVENTS_MAX_MISSED_HEARTBEATS} ${TAIGA_EVENTS_HEARTBEAT_INTERVAL_TIME} ${TAIGA_EVENTS_RECONNECT_TRY_INTERVAL} ${TAIGA_DEFAULT_LANGUAGE} ${TAIGA_PUBLIC_REGISTER_ENABLED} ${TAIGA_ENABLE_LDAP} ${TAIGA_ENABLE_OAUTH} ${TAIGA_LOGIN_FORM_TYPE} ${TAIGA_MAX_UPLOAD_FILE_SIZE} ${TAIGA_ENABLE_GITHUB_AUTH} ${TAIGA_ENABLE_GITLAB_AUTH} ${TAIGA_ENABLE_OIDC_AUTH}' \
+envsubst '${TAIGA_API_URL} ${TAIGA_EVENTS_URL} ${TAIGA_LEGACY_URL} ${TAIGA_EVENTS_MAX_MISSED_HEARTBEATS} ${TAIGA_EVENTS_HEARTBEAT_INTERVAL_TIME} ${TAIGA_EVENTS_RECONNECT_TRY_INTERVAL} ${TAIGA_DEFAULT_LANGUAGE} ${TAIGA_PUBLIC_REGISTER_ENABLED} ${TAIGA_ENABLE_LDAP} ${TAIGA_ENABLE_OAUTH} ${TAIGA_LOGIN_FORM_TYPE} ${TAIGA_MAX_UPLOAD_FILE_SIZE} ${TAIGA_ENABLE_GITHUB_AUTH} ${TAIGA_ENABLE_GITLAB_AUTH} ${TAIGA_ENABLE_OIDC_AUTH}' \
   < "$TEMPLATE_PATH" > "$CONF_PATH"
 
 echo "[taiga-conf] Rendered $CONF_PATH via envsubst."

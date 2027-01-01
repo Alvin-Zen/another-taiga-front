@@ -1,6 +1,6 @@
 # 文档索引 (Documentation Index)
 
-欢迎来到 `another-taiga-front` 的文档中心。本仓库当前版本为 **`v0.1.0`**，已完成 Wave 0–6 治理基线、架构决策、核心模块实现、rootless Docker 容器与 Playwright Chromium E2E 验收体系。
+欢迎来到 `another-taiga-front` 的文档中心。本仓库当前版本为 **`v0.2.0`**，已完成治理基线、架构决策、全量生产路由与核心模块接入、rootless Docker 容器、GHCR 发布流水线与 Playwright Chromium E2E 验收体系。
 
 ## 推荐阅读顺序
 

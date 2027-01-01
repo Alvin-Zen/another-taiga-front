@@ -1,4 +1,4 @@
-import ky from 'ky';
+import ky, { type KyInstance } from 'ky';
 import { z } from 'zod';
 import { deriveLegacyOrigin, normalizeApiBaseUrl } from '../auth/authApi';
 import {
@@ -17,36 +17,40 @@ function buildAuthHeaders(authToken?: string | null): Record<string, string> {
 export async function fetchProjectsList(
   apiBaseUrl: string,
   authToken?: string | null,
-  memberId?: number | null
+  memberId?: number | null,
+  apiClient?: KyInstance
 ): Promise<ProjectSummary[]> {
-  const url = `${normalizeApiBaseUrl(apiBaseUrl)}/projects`;
   const searchParams: Record<string, string> = {};
   if (memberId && Number.isFinite(memberId)) {
     searchParams.member = String(memberId);
   }
-  const raw = await ky
-    .get(url, {
-      headers: buildAuthHeaders(authToken),
-      searchParams,
-      timeout: 15_000,
-    })
-    .json<unknown>();
+  const raw = apiClient
+    ? await apiClient.get('projects', { searchParams }).json<unknown>()
+    : await ky
+        .get(`${normalizeApiBaseUrl(apiBaseUrl)}/projects`, {
+          headers: buildAuthHeaders(authToken),
+          searchParams,
+          timeout: 15_000,
+        })
+        .json<unknown>();
   return z.array(ProjectSummarySchema).parse(raw);
 }
 
 export async function fetchProjectBySlug(
   apiBaseUrl: string,
   slug: string,
-  authToken?: string | null
+  authToken?: string | null,
+  apiClient?: KyInstance
 ): Promise<ProjectDetail> {
-  const url = `${normalizeApiBaseUrl(apiBaseUrl)}/projects/by_slug`;
-  const raw = await ky
-    .get(url, {
-      headers: buildAuthHeaders(authToken),
-      searchParams: { slug },
-      timeout: 15_000,
-    })
-    .json<unknown>();
+  const raw = apiClient
+    ? await apiClient.get('projects/by_slug', { searchParams: { slug } }).json<unknown>()
+    : await ky
+        .get(`${normalizeApiBaseUrl(apiBaseUrl)}/projects/by_slug`, {
+          headers: buildAuthHeaders(authToken),
+          searchParams: { slug },
+          timeout: 15_000,
+        })
+        .json<unknown>();
   return ProjectDetailSchema.parse(raw);
 }
 
@@ -79,9 +83,17 @@ export function buildProjectMetadataDictionary(project: ProjectDetail): ProjectM
 
 /**
  * Builds the exact Legacy Taiga deep-link URL preserving the current pathname & search query.
+ * Supports an optional explicit `legacyBaseUrl` when `another-taiga-front` replaces the primary origin.
  */
-export function buildLegacyTaigaUrl(apiBaseUrl: string, currentPath: string): string {
-  const origin = deriveLegacyOrigin(apiBaseUrl);
+export function buildLegacyTaigaUrl(
+  apiBaseUrl: string,
+  currentPath: string,
+  legacyBaseUrl?: string | null
+): string {
+  const origin =
+    legacyBaseUrl && legacyBaseUrl.trim().length > 0
+      ? legacyBaseUrl.trim().replace(/\/+$/, '')
+      : deriveLegacyOrigin(apiBaseUrl);
   const normalizedPath = currentPath.startsWith('/') ? currentPath : `/${currentPath}`;
   return `${origin}${normalizedPath}`;
 }

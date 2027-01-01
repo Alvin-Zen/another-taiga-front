@@ -3,10 +3,8 @@
 > 面向存量 **Taiga 6**（`taiga-back` `/api/v1/` + `taiga-events`）的**零后端侵入、容器镜像级 Drop-in** 现代前端替代方案。  
 > A clean-room, MIT-licensed, drop-in modern frontend replacement for **Taiga 6** with zero backend modifications required.
 
-> **当前版本：`v0.1.0`**  
-> 已完成 Wave 0–6 全部核心能力与验收基线：rootless `nginx:alpine`（`< 25 MB`）双模式 `/conf.json` 启动、`/api/v1/` 传输层（分页头、单飞 `401` 刷新、HTTP `400 version` 三路 OCC）、`taiga-events` WebSocket 状态机、OKLCH 三层双密度原语、`100dvh` 壳层与推开式 Peek Dock、2D Sticky 看板、双栏冲刺排期台、CodeMirror 6 无损编辑器、Epics 聚合与中英/RTL 国际化、Playwright 容器全链路 E2E 与 CI 门禁。
->
-> *集成说明：* `v0.1.0` 中 `src/app/router.tsx` 已完整接入登录、壳层、内联 URL 筛选栏、推开式 Peek Dock 与 Legacy 逃生门；`KanbanBoard`、`BacklogWorkspace`、`EpicsWorkspace` 与 `StoryDetailPanel` 已以独立模块完成单元测试与 Playwright Harness E2E 验证，路由内嵌占位符切换将在后续路由集成 PR 中完成。
+> **当前版本：`v0.2.0`（Production Drop-in Release）**  
+> 已完成全量生产路由接入、实时同步与容器发布基线：rootless `nginx:alpine`（`< 25 MB`）双模式 `/conf.json` 启动（原生兼容上游 `taiga-docker` `TAIGA_URL` / `TAIGA_WEBSOCKETS_URL` / `TAIGA_SUBPATH` 与 `TAIGA_API_URL` / `TAIGA_EVENTS_URL` / `TAIGA_LEGACY_URL`）、`/api/v1/` 传输层（分页头、单飞 `401` 刷新、同源会话无缝继承、HTTP `400 version` 三路 OCC）、`taiga-events` WebSocket 状态机与实时缓存协调、OKLCH 三层双密度原语、`100dvh` 壳层与推开式 Peek Dock（内嵌完整 `StoryDetailPanel` + CodeMirror 6 无损编辑器）、2D Sticky 看板、双栏冲刺排期台、Epics 聚合进度与中英/RTL 实时切换、`Cmd/Ctrl+K` 全局命令面板、Playwright 容器全链路 E2E 与 GHCR 镜像自动发布流水线。
 
 ---
 

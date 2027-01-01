@@ -164,6 +164,27 @@ export function BacklogWorkspace({
     Map<number | null, Map<number, Pick<BacklogStory, 'milestone' | 'backlogOrder' | 'sprintOrder'>>>
   >(new Map());
 
+  useEffect(() => {
+    if (pendingOrderSnapshotsRef.current.size === 0) {
+      setStories(initialStories);
+    }
+  }, [initialStories]);
+
+  useEffect(() => {
+    setMilestones(initialMilestones);
+    setTargetMilestoneId((prev) => {
+      if (prev !== null && initialMilestones.some((m) => m.id === prev)) {
+        return prev;
+      }
+      const active = initialMilestones.find((m) => !m.closed);
+      return active?.id ?? initialMilestones[0]?.id ?? null;
+    });
+  }, [initialMilestones]);
+
+  useEffect(() => {
+    setDensity(defaultDensity);
+  }, [defaultDensity]);
+
   const announce = useCallback((message: string) => {
     setAnnouncement('');
     queueMicrotask(() => setAnnouncement(message));

@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import type { KyInstance } from 'ky';
 import {
   buildProjectMetadataDictionary,
   fetchProjectBySlug,
@@ -21,6 +22,7 @@ export interface UseProjectsOptions {
   authToken?: string | null;
   memberId?: number | null;
   enabled?: boolean;
+  apiClient?: KyInstance;
 }
 
 export function useProjects({
@@ -28,10 +30,11 @@ export function useProjects({
   authToken,
   memberId,
   enabled = true,
+  apiClient,
 }: UseProjectsOptions) {
   return useQuery<ProjectSummary[], Error>({
     queryKey: getProjectsListQueryKey(memberId),
-    queryFn: () => fetchProjectsList(apiBaseUrl, authToken, memberId),
+    queryFn: () => fetchProjectsList(apiBaseUrl, authToken, memberId, apiClient),
     staleTime: PROJECT_QUERY_STALE_TIME_MS,
     enabled: enabled && Boolean(apiBaseUrl),
   });
@@ -42,6 +45,7 @@ export interface UseProjectBySlugOptions {
   slug: string | undefined;
   authToken?: string | null;
   enabled?: boolean;
+  apiClient?: KyInstance;
 }
 
 /**
@@ -53,11 +57,12 @@ export function useProjectBySlug({
   slug,
   authToken,
   enabled = true,
+  apiClient,
 }: UseProjectBySlugOptions) {
   return useQuery<ProjectMetadataCacheEntry, Error>({
     queryKey: getProjectBySlugQueryKey(slug ?? ''),
     queryFn: async () => {
-      const detail = await fetchProjectBySlug(apiBaseUrl, slug!, authToken);
+      const detail = await fetchProjectBySlug(apiBaseUrl, slug!, authToken, apiClient);
       return buildProjectMetadataDictionary(detail);
     },
     staleTime: PROJECT_QUERY_STALE_TIME_MS,

@@ -18,6 +18,7 @@ import {
 export const SIDEBAR_STORAGE_KEY = 'atf.shell.sidebarCollapsed';
 export const DENSITY_STORAGE_KEY = 'atf.shell.density';
 export const THEME_STORAGE_KEY = 'atf.shell.theme';
+export const LANGUAGE_STORAGE_KEY = 'atf.shell.language';
 
 function readStorageItem(key: string): string | null {
   try {
@@ -49,6 +50,11 @@ function readInitialTheme(): ThemeMode {
   return readStorageItem(THEME_STORAGE_KEY) === 'dark' ? 'dark' : 'light';
 }
 
+function readInitialLanguageOverride(): string | null {
+  const stored = readStorageItem(LANGUAGE_STORAGE_KEY);
+  return stored && stored.trim().length > 0 ? stored.trim() : null;
+}
+
 export interface PreferencesContextValue {
   sidebarCollapsed: boolean;
   setSidebarCollapsed: (collapsed: boolean) => void;
@@ -59,6 +65,9 @@ export interface PreferencesContextValue {
   theme: ThemeMode;
   setTheme: (theme: ThemeMode) => void;
   toggleTheme: () => void;
+  languageOverride: string | null;
+  setLanguageOverride: (language: string | null) => void;
+  toggleLanguage: (currentEffectiveLanguage: string) => void;
 }
 
 const PreferencesContext = createContext<PreferencesContextValue | null>(null);
@@ -67,6 +76,7 @@ export interface PreferencesProviderProps {
   initialSidebarCollapsed?: boolean;
   initialDensity?: DensityMode;
   initialTheme?: ThemeMode;
+  initialLanguageOverride?: string | null;
   children: ReactNode;
 }
 
@@ -74,6 +84,7 @@ export function PreferencesProvider({
   initialSidebarCollapsed,
   initialDensity,
   initialTheme,
+  initialLanguageOverride,
   children,
 }: PreferencesProviderProps) {
   const [sidebarCollapsed, setSidebarCollapsedState] = useState<boolean>(() =>
@@ -87,10 +98,16 @@ export function PreferencesProvider({
   const [theme, setThemeState] = useState<ThemeMode>(() =>
     initialTheme !== undefined ? initialTheme : readInitialTheme()
   );
+  const [languageOverride, setLanguageOverrideState] = useState<string | null>(() =>
+    initialLanguageOverride !== undefined
+      ? initialLanguageOverride
+      : readInitialLanguageOverride()
+  );
 
   const sidebarCollapsedRef = useRef(sidebarCollapsed);
   const densityRef = useRef(density);
   const themeRef = useRef(theme);
+  const languageOverrideRef = useRef(languageOverride);
 
   useEffect(() => {
     sidebarCollapsedRef.current = sidebarCollapsed;
@@ -105,6 +122,10 @@ export function PreferencesProvider({
     themeRef.current = theme;
     document.documentElement.dataset.theme = theme;
   }, [theme]);
+
+  useEffect(() => {
+    languageOverrideRef.current = languageOverride;
+  }, [languageOverride]);
 
   const setSidebarCollapsed = useCallback((collapsed: boolean) => {
     sidebarCollapsedRef.current = collapsed;
@@ -149,6 +170,31 @@ export function PreferencesProvider({
     switchThemeInstant(next);
   }, []);
 
+  const setLanguageOverride = useCallback((nextLang: string | null) => {
+    languageOverrideRef.current = nextLang;
+    setLanguageOverrideState(nextLang);
+    if (nextLang) {
+      writeStorageItem(LANGUAGE_STORAGE_KEY, nextLang);
+    } else {
+      try {
+        window.localStorage.removeItem(LANGUAGE_STORAGE_KEY);
+      } catch {
+        // Ignore storage errors.
+      }
+    }
+  }, []);
+
+  const toggleLanguage = useCallback(
+    (currentEffectiveLanguage: string) => {
+      const normalized = (languageOverrideRef.current ?? currentEffectiveLanguage)
+        .trim()
+        .toLowerCase();
+      const next = normalized.startsWith('zh') ? 'en' : 'zh-Hans';
+      setLanguageOverride(next);
+    },
+    [setLanguageOverride]
+  );
+
   const value = useMemo<PreferencesContextValue>(
     () => ({
       sidebarCollapsed,
@@ -160,6 +206,9 @@ export function PreferencesProvider({
       theme,
       setTheme,
       toggleTheme,
+      languageOverride,
+      setLanguageOverride,
+      toggleLanguage,
     }),
     [
       sidebarCollapsed,
@@ -171,6 +220,9 @@ export function PreferencesProvider({
       theme,
       setTheme,
       toggleTheme,
+      languageOverride,
+      setLanguageOverride,
+      toggleLanguage,
     ]
   );
 
