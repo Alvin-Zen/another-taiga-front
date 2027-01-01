@@ -208,15 +208,20 @@ describe('Lossless Markdown invariant', () => {
       />
     );
 
-    // Save without editing -> no PATCH emitted, description stays byte-identical
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    // Without editing, both Cancel and Save changes are disabled and no PATCH is emitted
+    const saveBtn = screen.getByRole('button', { name: 'Save changes' });
+    const cancelBtn = screen.getByRole('button', { name: 'Cancel' });
+    expect(saveBtn).toBeDisabled();
+    expect(cancelBtn).toBeDisabled();
+    fireEvent.click(saveBtn);
     expect(adapter.patchStory).not.toHaveBeenCalled();
-    expect(screen.getByText('No changes to save.')).toBeInTheDocument();
 
     // Edit title only -> PATCH omits description completely
     const titleInput = screen.getByLabelText('Story title');
     fireEvent.change(titleInput, { target: { value: 'Renamed story' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(saveBtn).toBeEnabled();
+    expect(cancelBtn).toBeEnabled();
+    fireEvent.click(saveBtn);
 
     await waitFor(() => {
       expect(adapter.patchStory).toHaveBeenCalledTimes(1);
@@ -523,6 +528,45 @@ describe('3-way OCC detection & visual diff resolution', () => {
     await waitFor(() => {
       expect(screen.getByRole('status')).toHaveTextContent('Conflict resolved and saved (v9).');
     });
+  });
+
+  it('deduplicates "?" point options and avoids nested <main> landmark in StoryDetailPage', () => {
+    const adapter = makeAdapter();
+    const metadataWithQuestionPoint: StoryProjectMetadata = {
+      ...SAMPLE_METADATA,
+      points: [
+        { id: 99, name: '?', value: null },
+        { id: 100, name: '?', value: null },
+        ...SAMPLE_METADATA.points,
+      ],
+    };
+
+    const { container } = render(
+      <StoryDetailPage
+        projectId={3}
+        projectSlug="another-taiga-front"
+        usRef={14}
+        story={makeStory({ points: {} })}
+        metadata={metadataWithQuestionPoint}
+        adapter={adapter}
+      />
+    );
+
+    // StoryDetailPage must not render a <main> landmark (AppShell owns the single <main>).
+    expect(container.querySelector('main')).toBeNull();
+
+    // Points dropdowns must contain exactly one "?" option.
+    const frontendSelect = screen.getByLabelText('Frontend') as HTMLSelectElement;
+    const backendSelect = screen.getByLabelText('Backend') as HTMLSelectElement;
+    const frontendQuestions = Array.from(frontendSelect.options).filter(
+      (opt) => opt.textContent?.trim() === '?'
+    );
+    const backendQuestions = Array.from(backendSelect.options).filter(
+      (opt) => opt.textContent?.trim() === '?'
+    );
+    expect(frontendQuestions).toHaveLength(1);
+    expect(backendQuestions).toHaveLength(1);
+    expect(frontendSelect.value).toBe('99');
   });
 
   it('supports adding tasks, toggling checkbox tasks, and advancing version on comments', async () => {

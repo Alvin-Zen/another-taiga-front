@@ -41,9 +41,9 @@ export function StoryDetailPage({
         </div>
       </header>
 
-      <main className="sd-page-body scroll-contain">
+      <div className="sd-page-body scroll-contain">
         <StoryDetailPanel {...panelProps} mode="page" />
-      </main>
+      </div>
     </div>
   );
 }

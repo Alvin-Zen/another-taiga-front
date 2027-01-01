@@ -49,6 +49,7 @@ export function StoryCreateDialog({
       defaultMilestoneId !== null && milestones.some((m) => m.id === defaultMilestoneId);
 
     if (justOpened) {
+      setMode('single');
       setStatusId(statuses[0] ? String(statuses[0].id) : '');
       setMilestoneId(defaultIsValid ? String(defaultMilestoneId) : '');
       setError(null);
@@ -64,6 +65,7 @@ export function StoryCreateDialog({
   }, [open, defaultMilestoneId, milestones, statuses, milestoneId, statusId]);
 
   const resetAndClose = () => {
+    setMode('single');
     setSingleTitle('');
     setBulkText('');
     setError(null);
