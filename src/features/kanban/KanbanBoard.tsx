@@ -660,10 +660,25 @@ export function KanbanBoard({
       ? (cardElementsRef.current.get(pickerState.storyRef) ?? null)
       : null;
 
+  const expandedSwimlaneCount = swimlaneRows.reduce(
+    (count, lane) => count + (collapsedKeys.has(lane.key) ? 0 : 1),
+    0
+  );
+  const isSingleExpandedLane = expandedSwimlaneCount === 1;
+
   const gridTemplateColumns = `var(--kb-rail-w) repeat(${Math.max(
     1,
     sortedStatuses.length
   )}, minmax(var(--kb-col-w), 1fr))`;
+
+  const gridTemplateRows = isSingleExpandedLane
+    ? [
+        'auto',
+        ...swimlaneRows.map((lane) =>
+          collapsedKeys.has(lane.key) ? 'var(--kb-collapsed-h)' : 'minmax(120px, 1fr)'
+        ),
+      ].join(' ')
+    : undefined;
 
   return (
     <section
@@ -696,7 +711,8 @@ export function KanbanBoard({
           role="grid"
           aria-rowcount={swimlaneRows.length + 1}
           aria-colcount={sortedStatuses.length + 1}
-          style={{ gridTemplateColumns }}
+          data-single-lane={isSingleExpandedLane ? 'true' : 'false'}
+          style={{ gridTemplateColumns, gridTemplateRows }}
         >
           {/* Sticky Header Row */}
           <div className="kanban-header-row" role="row">
