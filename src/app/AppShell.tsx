@@ -160,7 +160,11 @@ export function AppShell({
 
   return (
     <Tooltip.Provider delayDuration={150}>
-      <div className="shell-root" data-sidebar-collapsed={sidebarCollapsed ? 'true' : 'false'}>
+      <div
+        className="shell-root"
+        data-sidebar-collapsed={sidebarCollapsed ? 'true' : 'false'}
+        data-peek-open={peekSlot ? 'true' : 'false'}
+      >
         <a href="#main-content" className="shell-skip-link">
           {t(locale, 'skipToContent')}
         </a>

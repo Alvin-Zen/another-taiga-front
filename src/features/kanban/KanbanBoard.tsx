@@ -52,6 +52,8 @@ export interface KanbanBoardProps {
   onQuickPatch?: (story: KanbanUserStory, patch: StoryQuickPatch) => Promise<void> | void;
   onTogglePeek?: (storyRef: number) => void;
   onStoriesChange?: (nextStories: KanbanUserStory[]) => void;
+  onVisibleStoryRefsChange?: (refs: number[]) => void;
+  activePeekRef?: number | null;
 }
 
 const SHORTCUT_TO_PICKER: Record<string, QuickPickerKind> = {
@@ -223,6 +225,8 @@ export function KanbanBoard({
   onQuickPatch,
   onTogglePeek,
   onStoriesChange,
+  onVisibleStoryRefsChange,
+  activePeekRef,
 }: KanbanBoardProps) {
   const [rootEl, setRootEl] = useState<HTMLElement | null>(null);
   const [stories, setStories] = useState<KanbanUserStory[]>(() => [...initialStories]);
@@ -353,6 +357,16 @@ export function KanbanBoard({
     () => getVisibleStoryRefs(swimlaneRows, sortedStatuses, matrix, collapsedKeys),
     [swimlaneRows, sortedStatuses, matrix, collapsedKeys]
   );
+
+  useEffect(() => {
+    onVisibleStoryRefsChange?.(visibleStoryRefs);
+  }, [onVisibleStoryRefsChange, visibleStoryRefs]);
+
+  useEffect(() => {
+    if (typeof activePeekRef === 'number' && visibleStoryRefs.includes(activePeekRef)) {
+      setCursorRef(activePeekRef);
+    }
+  }, [activePeekRef, visibleStoryRefs]);
 
   const activeStoryRef = hoveredRef ?? cursorRef;
   const tabStopStoryRef = activeStoryRef ?? visibleStoryRefs[0] ?? null;

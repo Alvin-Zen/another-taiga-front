@@ -1,0 +1,256 @@
+/* Push-Aside Resizable Peek Dock (DESIGN.md §5, §7.3) */
+/* Zero 100vw, zero bare :hover, zero transition: all, zero bare hex colors. */
+
+.peek-dock-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--z-drawer) - 1);
+  background-color: var(--surface-scrim);
+  opacity: 1;
+  transition-property: opacity;
+  transition-duration: var(--duration-drawer-enter);
+  transition-timing-function: var(--ease-out);
+}
+
+.peek-dock {
+  position: relative;
+  display: flex;
+  flex-direction: row;
+  height: 100%;
+  width: clamp(420px, var(--peek-dock-w, 480px), 55%);
+  min-width: 420px;
+  max-width: 55%;
+  flex-shrink: 0;
+  background-color: var(--surface-panel);
+  border-inline-start: 1px solid var(--border-hairline);
+  overflow: hidden;
+  transition-property: width, transform, opacity;
+  transition-duration: var(--duration-drawer-enter);
+  transition-timing-function: var(--ease-drawer);
+}
+
+/* Zero transition lag while actively dragging the resize handle */
+.peek-dock[data-resizing='true'] {
+  transition: none;
+  user-select: none;
+}
+
+/* Narrow viewport (< 1024px) modal overlay drawer fallback */
+.peek-dock[data-overlay='true'] {
+  position: fixed;
+  inset-block: 0;
+  inset-inline-end: 0;
+  z-index: var(--z-drawer);
+  width: min(480px, 100%);
+  min-width: 0;
+  max-width: 100%;
+  height: 100dvh;
+  border: 1px solid transparent;
+  border-inline-start: 1px solid var(--border-hairline);
+  box-shadow: var(--shadow-dialog);
+}
+
+/* 12px pointer hit band with 1px visual hairline */
+.peek-dock-resize-handle {
+  position: relative;
+  width: 12px;
+  margin-inline-start: -6px;
+  margin-inline-end: -6px;
+  flex-shrink: 0;
+  z-index: var(--z-sticky-header);
+  cursor: col-resize;
+  touch-action: none;
+  background: transparent;
+  outline: none;
+}
+
+.peek-dock-resize-handle::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 50%;
+  width: 2px;
+  transform: translateX(-50%);
+  background-color: transparent;
+  transition-property: background-color;
+  transition-duration: var(--duration-hover);
+  transition-timing-function: var(--ease-out);
+}
+
+[dir='rtl'] .peek-dock-resize-handle::after {
+  transform: translateX(50%);
+}
+
+@media (hover: hover) {
+  .peek-dock-resize-handle:hover::after {
+    background-color: var(--color-accent-solid);
+  }
+}
+
+.peek-dock-resize-handle:focus-visible::after,
+.peek-dock[data-resizing='true'] .peek-dock-resize-handle::after {
+  background-color: var(--focus-ring);
+}
+
+.peek-dock-resize-handle:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+@media (forced-colors: active) {
+  .peek-dock-resize-handle:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
+.peek-dock-inner {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.peek-dock-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  height: var(--topbar-h);
+  min-height: var(--topbar-h);
+  flex-shrink: 0;
+  padding-inline: var(--space-3);
+  background-color: var(--surface-panel);
+  border-block-end: 1px solid var(--border-hairline);
+}
+
+.peek-dock-header-leading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.peek-dock-header-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex-shrink: 0;
+}
+
+.peek-dock-ref {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.peek-dock-slug {
+  color: var(--text-muted);
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.peek-dock-nav-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+  margin-inline-start: var(--space-1);
+}
+
+.peek-dock-pos {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  padding-inline: 2px;
+  white-space: nowrap;
+}
+
+.peek-dock-body {
+  flex: 1 1 0%;
+  min-width: 0;
+  min-height: 0;
+  padding: var(--space-4);
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.peek-dock-placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--padding-card-lg);
+  border-radius: var(--radius-card-lg);
+  background-color: var(--surface-card);
+  border: 1px solid transparent;
+  box-shadow: var(--shadow-border);
+}
+
+.peek-dock-placeholder-title {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+  line-height: var(--leading-heading);
+  color: var(--text-primary);
+}
+
+.peek-dock-placeholder-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+
+.peek-dock-placeholder-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.peek-dock-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Narrow container inside Dock adapts action labels cleanly */
+@container (max-width: 440px) {
+  .peek-dock-placeholder {
+    padding: var(--padding-card-md);
+    border-radius: var(--radius-card-md);
+  }
+}
+
+/* Reduced motion guard (DESIGN.md §5) */
+@media (prefers-reduced-motion: reduce) {
+  .peek-dock,
+  .peek-dock-backdrop {
+    transition-property: opacity;
+    transition-duration: var(--duration-reduced);
+  }
+}

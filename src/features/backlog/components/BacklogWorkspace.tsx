@@ -47,6 +47,9 @@ export interface BacklogWorkspaceProps {
   adapter?: BacklogDataAdapter;
   dir?: 'ltr' | 'rtl';
   theme?: 'light' | 'dark';
+  onTogglePeek?: (storyRef: number) => void;
+  onVisibleStoryRefsChange?: (refs: number[]) => void;
+  activePeekRef?: number | null;
 }
 
 function reorderStories(
@@ -122,6 +125,9 @@ export function BacklogWorkspace({
   adapter,
   dir,
   theme,
+  onTogglePeek,
+  onVisibleStoryRefsChange,
+  activePeekRef,
 }: BacklogWorkspaceProps) {
   const [stories, setStories] = useState<BacklogStory[]>(initialStories);
   const [milestones, setMilestones] = useState<BacklogMilestone[]>(initialMilestones);
@@ -435,11 +441,27 @@ export function BacklogWorkspace({
 
   const handleOpenPeek = useCallback(
     (storyRef: number) => {
+      if (onTogglePeek) {
+        onTogglePeek(storyRef);
+        announce(`Toggled peek for #${storyRef}`);
+        return;
+      }
       const nextPeek = togglePeekParamInUrl(storyRef, adapter?.onPeekChange);
       announce(nextPeek ? `Opened peek for #${storyRef}` : `Closed peek for #${storyRef}`);
     },
-    [adapter, announce]
+    [adapter, announce, onTogglePeek]
   );
+
+  useEffect(() => {
+    if (!onVisibleStoryRefsChange) return;
+    onVisibleStoryRefsChange(visibleOrderedStories.map((s) => s.ref));
+  }, [onVisibleStoryRefsChange, visibleOrderedStories]);
+
+  useEffect(() => {
+    if (typeof activePeekRef === 'number') {
+      setFocusedRef(activePeekRef);
+    }
+  }, [activePeekRef]);
 
   const handleCreateStories = useCallback(
     async ({
