@@ -123,12 +123,24 @@ export interface I18nDictionary {
     storyPoints: string;
     blocked: string;
     assignedTo: string;
-    archived: string;
     noEpic: string;
+    summaryLabel: string;
+    statusDistribution: string;
+    noStoriesInSwimlane: string;
+    wipExceeded: string;
+    picker: {
+      status: string;
+      assignee: string;
+      points: string;
+      milestone: string;
+      epic: string;
+      noSprint: string;
+    };
   };
   backlog: {
     singleList: string;
     splitPlanning: string;
+    planningLayout: string;
     newSprint: string;
     newStories: string;
     poolTitle: string;
@@ -137,6 +149,20 @@ export interface I18nDictionary {
     moveToTop: string;
     moveToBottom: string;
     closed: string;
+    bulkActionsLabel: string;
+    selectedCount: string;
+    moveToTarget: string;
+    moveToBacklog: string;
+    clearSelection: string;
+    noSprintSelected: string;
+    targetSprintBucket: string;
+    selectTargetSprint: string;
+    editSprint: string;
+    editSprintLabel: string;
+    emptyTargetSprint: string;
+    emptySprint: string;
+    backlogStoriesLabel: string;
+    targetSprintStoriesLabel: string;
     createStory: {
       title: string;
       closeDialog: string;
@@ -189,16 +215,28 @@ export interface I18nDictionary {
   };
   storyDetail: {
     back: string;
+    saving: string;
+    uploading: string;
     titlePlaceholder: string;
     description: string;
+    descriptionMode: string;
     write: string;
     split: string;
     preview: string;
     attach: string;
+    attachFileLabel: string;
+    emptyPreview: string;
     tasksHeading: string;
+    emptyTasks: string;
+    newTaskLabel: string;
+    newTaskPlaceholder: string;
     addTask: string;
     commentsHeading: string;
+    emptyComments: string;
+    newCommentLabel: string;
+    newCommentPlaceholder: string;
     postComment: string;
+    storyDetails: string;
     status: string;
     assignee: string;
     sprint: string;
@@ -206,8 +244,16 @@ export interface I18nDictionary {
     unassignedSwimlane: string;
     pointsByRole: string;
     tags: string;
+    newTagLabel: string;
+    newTagPlaceholder: string;
+    removeTag: string;
     add: string;
     markBlocked: string;
+    blockedReason: string;
+    blockedReasonPlaceholder: string;
+    openFullPage: string;
+    closeDetail: string;
+    dismissMessage: string;
   };
   shortcutsHelp: {
     title: string;
@@ -217,6 +263,23 @@ export interface I18nDictionary {
       global: string;
       navigation: string;
       quickEdit: string;
+    };
+    items: {
+      commandPalette: string;
+      toggleSidebar: string;
+      createStory: string;
+      focusFilter: string;
+      shortcutsHelp: string;
+      escape: string;
+      cursorNext: string;
+      cursorPrev: string;
+      togglePeek: string;
+      openDetail: string;
+      quickStatus: string;
+      quickAssignee: string;
+      quickPoints: string;
+      quickSprint: string;
+      quickEpic: string;
     };
   };
 }

@@ -1,4 +1,5 @@
 import { AlertTriangle } from 'lucide-react';
+import { useI18n } from '../../i18n';
 import { KanbanIcon } from './KanbanIcon';
 import type { SwimlaneHeatmapSummary } from './types';
 
@@ -18,6 +19,7 @@ export function SwimlaneHeatmapBar({
   summary,
   columnSpan,
 }: SwimlaneHeatmapBarProps) {
+  const { t } = useI18n();
   const breakdownLabel = summary.segments
     .map((seg) => `${seg.statusName}: ${seg.count}`)
     .join(', ');
@@ -29,15 +31,19 @@ export function SwimlaneHeatmapBar({
       className="kanban-collapsed-heatmap-cell"
       style={{ gridColumn: `span ${Math.max(1, columnSpan)}` }}
       data-testid="swimlane-heatmap-bar"
-      aria-label={`${swimlaneName} summary: ${summary.total} stories. ${breakdownLabel}`}
+      aria-label={t('kanban.summaryLabel', {
+        name: swimlaneName,
+        count: summary.total,
+        breakdown: breakdownLabel,
+      })}
     >
       <div
         className="kanban-heatmap-track"
         role="img"
         aria-label={
           summary.total > 0
-            ? `Status distribution: ${breakdownLabel}`
-            : 'No stories in this swimlane'
+            ? t('kanban.statusDistribution', { breakdown: breakdownLabel })
+            : t('kanban.noStoriesInSwimlane')
         }
       >
         {summary.segments.map((segment) =>
@@ -61,16 +67,20 @@ export function SwimlaneHeatmapBar({
 
       <div className="kanban-heatmap-stats">
         <span className="tabular-nums" data-testid="swimlane-heatmap-total">
-          {summary.total} {summary.total === 1 ? 'card' : 'cards'}
+          {t(summary.total === 1 ? 'kanban.cardCountOne' : 'kanban.cardCountOther', {
+            count: summary.total,
+          })}
         </span>
 
         {summary.hasWipWarning && (
           <span
             className="kanban-heatmap-wip-alert"
             data-testid="swimlane-heatmap-wip-warning"
-            title={`WIP exceeded: ${summary.overWipStatuses
-              .map((s) => `${s.statusName} (${s.count}/${s.wipLimit})`)
-              .join(', ')}`}
+            title={t('kanban.wipExceeded', {
+              details: summary.overWipStatuses
+                .map((s) => `${s.statusName} (${s.count}/${s.wipLimit})`)
+                .join(', '),
+            })}
           >
             <KanbanIcon icon={AlertTriangle} size={12} weight={600} />
             <span className="tabular-nums">

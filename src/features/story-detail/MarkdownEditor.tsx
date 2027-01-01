@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Button, Icon } from '../../components/ui';
+import { useI18n } from '../../i18n';
 import {
   buildMarkdownAttachmentSyntax,
   formatByteSize,
@@ -319,6 +320,7 @@ export function MarkdownEditor({
     });
   }, [buildExtensions, value]);
 
+  const { t } = useI18n();
   const handleFileInputChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const selected = Array.from(event.target.files ?? []);
     event.target.value = '';
@@ -328,7 +330,7 @@ export function MarkdownEditor({
   return (
     <div className="sd-editor" data-view-mode={viewMode}>
       <div className="sd-editor-toolbar">
-        <div className="sd-editor-tabs" role="group" aria-label="Description mode">
+        <div className="sd-editor-tabs" role="group" aria-label={t('storyDetail.descriptionMode')}>
           <button
             type="button"
             aria-pressed={viewMode === 'edit'}
@@ -337,7 +339,7 @@ export function MarkdownEditor({
             onClick={() => setViewMode('edit')}
           >
             <Icon icon={Pencil} size={13} textWeight={500} />
-            <span>Write</span>
+            <span>{t('storyDetail.write')}</span>
           </button>
           <button
             type="button"
@@ -347,7 +349,7 @@ export function MarkdownEditor({
             onClick={() => setViewMode('split')}
           >
             <Icon icon={Columns2} size={13} textWeight={500} />
-            <span>Split</span>
+            <span>{t('storyDetail.split')}</span>
           </button>
           <button
             type="button"
@@ -357,7 +359,7 @@ export function MarkdownEditor({
             onClick={() => setViewMode('preview')}
           >
             <Icon icon={Eye} size={13} textWeight={500} />
-            <span>Preview</span>
+            <span>{t('storyDetail.preview')}</span>
           </button>
         </div>
 
@@ -375,7 +377,7 @@ export function MarkdownEditor({
                 accept="image/*,.pdf,.txt,.md,.csv,.json"
                 className="sd-sr-only"
                 onChange={handleFileInputChange}
-                aria-label="Choose attachment file"
+                aria-label={t('storyDetail.attachFileLabel')}
               />
               <Button
                 size="sm"
@@ -384,7 +386,7 @@ export function MarkdownEditor({
                 leadingIcon={<Icon icon={Upload} size={13} textWeight={500} />}
                 onClick={() => fileInputRef.current?.click()}
               >
-                {isUploading ? 'Uploading…' : 'Attach'}
+                {isUploading ? t('storyDetail.uploading') : t('storyDetail.attach')}
               </Button>
             </>
           ) : null}
@@ -448,7 +450,7 @@ export function MarkdownEditor({
               </div>
             ) : (
               <p className="sd-empty-copy">
-                No description yet. Switch to Write to add requirements, notes, or images.
+                {t('storyDetail.emptyPreview')}
               </p>
             )}
           </div>

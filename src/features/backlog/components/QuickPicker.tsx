@@ -186,7 +186,7 @@ export function QuickPicker({
             }`
           ),
       }));
-  }, [pickerType, project, milestones, story, onApply, computableRoles, selectedRoleId]);
+  }, [pickerType, project, milestones, story, onApply, computableRoles, selectedRoleId, t]);
 
   useEffect(() => {
     setActiveIndex(0);

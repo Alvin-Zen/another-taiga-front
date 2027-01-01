@@ -51,7 +51,7 @@ import {
   useProjectRealtimeSubscription,
   useWorkspaceApiClient,
 } from '../features/workspace';
-import { normalizeLocale, syncDocumentDirection, t } from '../i18n';
+import { I18nProvider, normalizeLocale, syncDocumentDirection, t } from '../i18n';
 import { AppShell, type ShellViewKey } from './AppShell';
 import { LegacyRouteCard } from './LegacyRouteCard';
 import { usePreferences } from './PreferencesContext';
@@ -80,8 +80,23 @@ function useEffectiveLocale(config: RuntimeConfig) {
 }
 
 export function createAppRouter({ config, history }: AppRouterDeps) {
+  function RootLayout() {
+    const { languageOverride, setLanguageOverride } = usePreferences();
+    const effectiveLanguage = languageOverride ?? config.defaultLanguage;
+
+    return (
+      <I18nProvider
+        config={config}
+        language={effectiveLanguage}
+        onLanguageChange={setLanguageOverride}
+      >
+        <Outlet />
+      </I18nProvider>
+    );
+  }
+
   const rootRoute = createRootRoute({
-    component: () => <Outlet />,
+    component: RootLayout,
   });
 
   const loginRoute = createRoute({
