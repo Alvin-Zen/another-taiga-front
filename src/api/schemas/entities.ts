@@ -135,6 +135,37 @@ export const EpicSchema = z
 
 export type Epic = z.infer<typeof EpicSchema>;
 
+export const IssueSchema = z
+  .object({
+    id: TaigaIdSchema,
+    ref: z.number().int(),
+    project: TaigaIdSchema.optional(),
+    subject: z.string(),
+    description: z.string().optional(),
+    description_html: z.string().optional(),
+    version: z.number().int(),
+    status: TaigaIdSchema.optional(),
+    status_extra_info: TaigaStatusExtraInfoSchema.optional(),
+    type: TaigaIdSchema.nullable().optional(),
+    priority: TaigaIdSchema.nullable().optional(),
+    severity: TaigaIdSchema.nullable().optional(),
+    milestone: TaigaIdSchema.nullable().optional(),
+    is_closed: z.boolean().optional(),
+    is_blocked: z.boolean().optional(),
+    blocked_note: z.string().optional(),
+    assigned_to: TaigaIdSchema.nullable().optional(),
+    assigned_to_extra_info: TaigaUserExtraInfoSchema.nullable().optional(),
+    owner: TaigaIdSchema.nullable().optional(),
+    owner_extra_info: TaigaUserExtraInfoSchema.nullable().optional(),
+    tags: TaigaTagsSchema.nullable().optional(),
+    due_date: z.string().nullable().optional(),
+    created_date: z.string().optional(),
+    modified_date: z.string().optional(),
+  })
+  .passthrough();
+
+export type Issue = z.infer<typeof IssueSchema>;
+
 export const FilterOptionSchema = z
   .object({
     id: z.union([TaigaIdSchema, z.string(), z.null()]),

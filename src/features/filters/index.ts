@@ -30,6 +30,7 @@ export {
   countActiveFilters,
   parseLoginSearch,
   parsePeekEpicRef,
+  parsePeekIssueRef,
   parsePeekStoryRef,
   parsePeekTarget,
   parseWorkspaceSearch,

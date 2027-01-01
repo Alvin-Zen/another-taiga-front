@@ -97,12 +97,26 @@ export const ProjectSummarySchema = z
   })
   .passthrough();
 
+export const ProjectIssueAttributeSchema = z
+  .object({
+    id: z.number().int(),
+    name: z.string(),
+    order: z.number().optional(),
+    color: z.string().nullable().optional(),
+    is_closed: z.boolean().optional(),
+  })
+  .passthrough();
+
 export const ProjectDetailSchema = ProjectSummarySchema.extend({
   roles: nullableDefaultEmptyArray(ProjectRoleSchema),
   points: nullableDefaultEmptyArray(ProjectPointSchema),
   us_statuses: nullableDefaultEmptyArray(ProjectStatusSchema),
   epic_statuses: nullableOptionalArray(ProjectStatusSchema),
   task_statuses: nullableOptionalArray(ProjectStatusSchema),
+  issue_statuses: nullableOptionalArray(ProjectIssueAttributeSchema),
+  issue_types: nullableOptionalArray(ProjectIssueAttributeSchema),
+  priorities: nullableOptionalArray(ProjectIssueAttributeSchema),
+  severities: nullableOptionalArray(ProjectIssueAttributeSchema),
   swimlanes: nullableOptionalArray(ProjectSwimlaneSchema),
   milestones: nullableOptionalArray(ProjectMilestoneSummarySchema),
   members: nullableDefaultEmptyArray(ProjectMemberSchema),
@@ -110,12 +124,17 @@ export const ProjectDetailSchema = ProjectSummarySchema.extend({
   default_us_status: z.number().int().nullable().optional(),
   default_task_status: z.number().int().nullable().optional(),
   default_epic_status: z.number().int().nullable().optional(),
+  default_issue_status: z.number().int().nullable().optional(),
+  default_issue_type: z.number().int().nullable().optional(),
+  default_priority: z.number().int().nullable().optional(),
+  default_severity: z.number().int().nullable().optional(),
   default_points: z.number().int().nullable().optional(),
 }).passthrough();
 
 export type ProjectRole = z.infer<typeof ProjectRoleSchema>;
 export type ProjectPoint = z.infer<typeof ProjectPointSchema>;
 export type ProjectStatus = z.infer<typeof ProjectStatusSchema>;
+export type ProjectIssueAttribute = z.infer<typeof ProjectIssueAttributeSchema>;
 export type ProjectSwimlane = z.infer<typeof ProjectSwimlaneSchema>;
 export type ProjectMilestoneSummary = z.infer<typeof ProjectMilestoneSummarySchema>;
 export type ProjectMember = z.infer<typeof ProjectMemberSchema>;

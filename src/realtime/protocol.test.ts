@@ -9,6 +9,7 @@ import {
 
 describe('protocol helpers', () => {
   it('builds and parses routing keys for all supported entities', () => {
+    expect(TAIGA_EVENT_ENTITIES).toContain('issues');
     for (const entity of TAIGA_EVENT_ENTITIES) {
       const key = buildProjectRoutingKey(42, entity);
       expect(key).toBe(`changes.project.42.${entity}`);

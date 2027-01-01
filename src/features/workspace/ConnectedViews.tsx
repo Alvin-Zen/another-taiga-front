@@ -17,6 +17,21 @@ import {
   type StoryPatch as BacklogStoryPatch,
 } from '../backlog';
 import { EpicProgressBar, EpicsWorkspace, computeEpicProgress } from '../epics';
+import {
+  IssueDetailPanel,
+  IssuesWorkspace,
+  buildIssuesProject,
+  createIssue,
+  deleteIssue,
+  fetchIssueByRef,
+  fetchIssueComments,
+  fetchProjectIssues,
+  mapIssueDtoToItem,
+  patchIssue,
+  postIssueComment,
+  type IssueCreateInput,
+  type IssuePatch,
+} from '../issues';
 import { filterStoriesBySearch, type WorkspaceSearch } from '../filters';
 import {
   KanbanBoard,
@@ -1181,5 +1196,281 @@ export function ConnectedPeekEpicContent({
           )}
         </article>
       </div>
+  );
+}
+
+export interface ConnectedIssuesViewProps {
+  locale: SupportedLocale;
+  projectSlug: string;
+  projectMeta?: ProjectMetadataCacheEntry;
+  isProjectLoading: boolean;
+  projectError?: Error | null;
+  onRetryProject?: () => void;
+  legacyUrl: string | null;
+  legacyModulesUrl: string | null;
+  activePeekRef: number | null;
+  onSelectIssue: (issueRef: number) => void;
+}
+
+export function ConnectedIssuesView({
+  locale,
+  projectMeta,
+  isProjectLoading,
+  projectError,
+  onRetryProject,
+  legacyUrl,
+  legacyModulesUrl,
+  activePeekRef,
+  onSelectIssue,
+}: ConnectedIssuesViewProps) {
+  const apiClient = useWorkspaceApiClient();
+  const queryClient = useQueryClient();
+  const projectId = projectMeta?.project.id;
+
+  const milestonesQuery = useQuery({
+    queryKey: ['workspace', 'milestones', projectId],
+    queryFn: () => fetchProjectMilestones(apiClient!, projectId!),
+    enabled: Boolean(apiClient && typeof projectId === 'number'),
+    staleTime: 30_000,
+  });
+
+  const issuesQuery = useQuery({
+    queryKey: ['projects', projectId, 'issues'],
+    queryFn: () => fetchProjectIssues(apiClient!, projectId!),
+    enabled: Boolean(apiClient && typeof projectId === 'number'),
+    staleTime: 15_000,
+  });
+
+  const issuesProject = useMemo(() => {
+    if (!projectMeta) return null;
+    return buildIssuesProject(projectMeta, milestonesQuery.data ?? []);
+  }, [milestonesQuery.data, projectMeta]);
+
+  const issueItems = useMemo(() => {
+    if (!issuesProject || !issuesQuery.data) return [];
+    return issuesQuery.data.map((dto) => mapIssueDtoToItem(dto, issuesProject));
+  }, [issuesProject, issuesQuery.data]);
+
+  const createMutation = useMutation({
+    mutationFn: async (input: IssueCreateInput) => {
+      if (!apiClient) throw new Error('API client unavailable');
+      return createIssue(apiClient, input);
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['projects', projectId, 'issues'] });
+    },
+  });
+
+  const patchMutation = useMutation({
+    mutationFn: async ({ issueId, patch }: { issueId: number; patch: IssuePatch }) => {
+      if (!apiClient || !issuesProject) throw new Error('API client unavailable');
+      return patchIssue(apiClient, issueId, patch, issuesProject);
+    },
+    onSuccess: async (updated) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['projects', projectId, 'issues'] }),
+        queryClient.invalidateQueries({
+          queryKey: ['projects', projectId, 'issues', 'by_ref', updated.ref],
+        }),
+      ]);
+    },
+  });
+
+  if (isProjectLoading || (issuesQuery.isPending && !issuesQuery.data)) {
+    return (
+      <WorkspaceLoadingSkeleton
+        label={locale === 'zh' ? '正在加载问题列表…' : 'Loading issues…'}
+      />
+    );
+  }
+
+  if (projectError || !projectMeta || !issuesProject) {
+    return (
+      <WorkspaceErrorBanner
+        locale={locale}
+        message={
+          projectError?.message ??
+          (locale === 'zh' ? '无法加载项目元数据。' : 'Unable to load project metadata.')
+        }
+        legacyUrl={legacyUrl}
+        onRetry={onRetryProject}
+      />
+    );
+  }
+
+  if (issuesQuery.isError) {
+    return (
+      <WorkspaceErrorBanner
+        locale={locale}
+        message={
+          locale === 'zh' ? '加载问题列表失败。' : 'Failed to load issues from Taiga API.'
+        }
+        legacyUrl={legacyUrl}
+        onRetry={() => {
+          void issuesQuery.refetch();
+        }}
+      />
+    );
+  }
+
+  return (
+    <IssuesWorkspace
+      project={issuesProject}
+      issues={issueItems}
+      activePeekRef={activePeekRef}
+      legacyModulesUrl={legacyModulesUrl}
+      onSelectIssue={onSelectIssue}
+      onCreateIssue={async (input) => {
+        await createMutation.mutateAsync(input);
+      }}
+      onPatchIssue={(issueId, patch) => patchMutation.mutateAsync({ issueId, patch })}
+    />
+  );
+}
+
+export interface ConnectedPeekIssueContentProps {
+  locale: SupportedLocale;
+  peekRef: number;
+  projectMeta?: ProjectMetadataCacheEntry;
+  legacyUrl: string | null;
+  mode?: 'peek' | 'page';
+  onBack?: () => void;
+  onPromoteToFullPage?: () => void;
+  onDeleted?: () => void;
+}
+
+export function ConnectedPeekIssueContent({
+  locale,
+  peekRef,
+  projectMeta,
+  legacyUrl,
+  mode = 'peek',
+  onBack,
+  onPromoteToFullPage,
+  onDeleted,
+}: ConnectedPeekIssueContentProps) {
+  const apiClient = useWorkspaceApiClient();
+  const queryClient = useQueryClient();
+  const projectId = projectMeta?.project.id;
+
+  const milestonesQuery = useQuery({
+    queryKey: ['workspace', 'milestones', projectId],
+    queryFn: () => fetchProjectMilestones(apiClient!, projectId!),
+    enabled: Boolean(apiClient && typeof projectId === 'number'),
+    staleTime: 30_000,
+  });
+
+  const issueQuery = useQuery({
+    queryKey: ['projects', projectId, 'issues', 'by_ref', peekRef],
+    queryFn: () => fetchIssueByRef(apiClient!, projectId!, peekRef),
+    enabled: Boolean(apiClient && typeof projectId === 'number' && peekRef > 0),
+    staleTime: 10_000,
+  });
+
+  const commentsQuery = useQuery({
+    queryKey: ['projects', projectId, 'issues', issueQuery.data?.id, 'comments'],
+    queryFn: () => fetchIssueComments(apiClient!, issueQuery.data!.id),
+    enabled: Boolean(apiClient && issueQuery.data?.id),
+    staleTime: 10_000,
+  });
+
+  const issuesProject = useMemo(() => {
+    if (!projectMeta) return null;
+    return buildIssuesProject(projectMeta, milestonesQuery.data ?? []);
+  }, [milestonesQuery.data, projectMeta]);
+
+  const issueItem = useMemo(() => {
+    if (!issueQuery.data || !issuesProject) return null;
+    return mapIssueDtoToItem(issueQuery.data, issuesProject);
+  }, [issueQuery.data, issuesProject]);
+
+  const patchMutation = useMutation({
+    mutationFn: async ({ issueId, patch }: { issueId: number; patch: IssuePatch }) => {
+      if (!apiClient || !issuesProject) throw new Error('API client unavailable');
+      return patchIssue(apiClient, issueId, patch, issuesProject);
+    },
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['projects', projectId, 'issues'] }),
+        queryClient.invalidateQueries({
+          queryKey: ['projects', projectId, 'issues', 'by_ref', peekRef],
+        }),
+      ]);
+    },
+  });
+
+  const commentMutation = useMutation({
+    mutationFn: async ({
+      issueId,
+      version,
+      comment,
+    }: {
+      issueId: number;
+      version: number;
+      comment: string;
+    }) => {
+      if (!apiClient) throw new Error('API client unavailable');
+      return postIssueComment(apiClient, issueId, version, comment);
+    },
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: ['projects', projectId, 'issues', 'by_ref', peekRef],
+        }),
+        queryClient.invalidateQueries({
+          queryKey: ['projects', projectId, 'issues', issueQuery.data?.id, 'comments'],
+        }),
+      ]);
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: async (issueId: number) => {
+      if (!apiClient) throw new Error('API client unavailable');
+      await deleteIssue(apiClient, issueId);
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['projects', projectId, 'issues'] });
+      onDeleted?.();
+    },
+  });
+
+  if (issueQuery.isPending || !issuesProject) {
+    return (
+      <WorkspaceLoadingSkeleton
+        label={locale === 'zh' ? `问题 #${peekRef}` : `Issue #${peekRef}`}
+      />
+    );
+  }
+
+  if (issueQuery.isError || !issueItem) {
+    return (
+      <WorkspaceErrorBanner
+        locale={locale}
+        message={
+          locale === 'zh' ? `加载问题 #${peekRef} 失败。` : `Failed to load issue #${peekRef}.`
+        }
+        legacyUrl={legacyUrl}
+        onRetry={() => {
+          void issueQuery.refetch();
+        }}
+      />
+    );
+  }
+
+  return (
+    <IssueDetailPanel
+      issue={issueItem}
+      project={issuesProject}
+      comments={commentsQuery.data ?? []}
+      mode={mode}
+      onPatch={(issueId, patch) => patchMutation.mutateAsync({ issueId, patch })}
+      onPostComment={async (issueId, version, comment) => {
+        await commentMutation.mutateAsync({ issueId, version, comment });
+      }}
+      onDelete={(issueId) => deleteMutation.mutateAsync(issueId)}
+      onBack={onBack}
+      onPromoteToFullPage={onPromoteToFullPage}
+    />
   );
 }
