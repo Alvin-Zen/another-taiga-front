@@ -198,7 +198,7 @@ describe('ShortcutHelpDialog', () => {
     expect(screen.getByRole('dialog', { name: 'Keyboard Shortcuts' })).toBeInTheDocument();
     expect(screen.getByText('Global')).toBeInTheDocument();
     expect(screen.getByText('Navigation & Peek Dock')).toBeInTheDocument();
-    expect(screen.getByText('Row Quick Edit (ActiveStoryTarget)')).toBeInTheDocument();
+    expect(screen.getByText('Row Quick Edit')).toBeInTheDocument();
 
     expect(screen.getByText('Open command palette')).toBeInTheDocument();
     expect(screen.getByText('Collapse / expand sidebar')).toBeInTheDocument();

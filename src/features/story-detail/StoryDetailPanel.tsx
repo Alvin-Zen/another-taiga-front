@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Avatar, Button, Icon, OccConflictDialog } from '../../components/ui';
+import { useI18n } from '../../i18n';
 import { MarkdownEditor } from './MarkdownEditor';
 import {
   OccConflictError,
@@ -48,6 +49,7 @@ export function StoryDetailPanel({
   onNotify,
   className,
 }: StoryDetailPanelProps) {
+  const { t } = useI18n();
   const [baseSnapshot, setBaseSnapshot] = useState<StoryDetail>(story);
   const [draft, setDraft] = useState<StoryDetail>(story);
   const [newTag, setNewTag] = useState('');
@@ -376,7 +378,7 @@ export function StoryDetailPanel({
                 className="sd-title-input"
                 rows={mode === 'dock' ? 2 : 1}
                 value={draft.subject}
-                placeholder="Write a clear story title"
+                placeholder={t('storyDetail.titlePlaceholder')}
                 onKeyDown={(event) => {
                   if (event.key === 'Enter') {
                     event.preventDefault();
@@ -634,7 +636,7 @@ export function StoryDetailPanel({
                   }))
                 }
               >
-                <option value="">Unassigned swimlane</option>
+                <option value="">{t('storyDetail.unassignedSwimlane')}</option>
                 {metadata.swimlanes.map((lane) => (
                   <option key={lane.id} value={lane.id}>
                     {lane.name}
@@ -645,7 +647,7 @@ export function StoryDetailPanel({
 
             {computableRoles.length > 0 ? (
               <div className="sd-section">
-                <span className="sd-field-label">Points by role</span>
+                <span className="sd-field-label">{t('storyDetail.pointsByRole')}</span>
                 <div className="sd-points-grid">
                   {computableRoles.map((role) => (
                     <div key={role.id} className="sd-field">
@@ -737,7 +739,7 @@ export function StoryDetailPanel({
                     }))
                   }
                 />
-                <span>Mark story as blocked</span>
+                <span>{t('storyDetail.markBlocked')}</span>
               </label>
               {draft.isBlocked ? (
                 <div className="sd-field">

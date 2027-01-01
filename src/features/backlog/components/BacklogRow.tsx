@@ -1,4 +1,5 @@
 import { memo, useEffect, useRef, useState } from 'react';
+import { useI18n } from '../../../i18n';
 import {
   draggable,
   dropTargetForElements,
@@ -87,6 +88,7 @@ export const BacklogRow = memo(function BacklogRow({
   onMoveStory,
   onDropStory,
 }: BacklogRowProps) {
+  const { t } = useI18n();
   const rowRef = useRef<HTMLDivElement>(null);
   const [dropEdge, setDropEdge] = useState<'top' | 'bottom' | null>(null);
 
@@ -315,7 +317,7 @@ export const BacklogRow = memo(function BacklogRow({
                 onSelect={() => onMoveStory(story.id, 'top')}
               >
                 <ArrowUpToLine size={14} strokeWidth={2} absoluteStrokeWidth aria-hidden="true" />
-                <span>Move to top</span>
+                <span>{t('backlog.moveToTop')}</span>
               </DropdownMenu.Item>
               <DropdownMenu.Item
                 className="backlog-row-menu-item"
@@ -323,7 +325,7 @@ export const BacklogRow = memo(function BacklogRow({
                 onSelect={() => onMoveStory(story.id, 'bottom')}
               >
                 <ArrowDownToLine size={14} strokeWidth={2} absoluteStrokeWidth aria-hidden="true" />
-                <span>Move to bottom</span>
+                <span>{t('backlog.moveToBottom')}</span>
               </DropdownMenu.Item>
             </DropdownMenu.Content>
           </DropdownMenu.Portal>

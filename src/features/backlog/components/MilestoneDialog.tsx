@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
+import { useI18n } from '../../../i18n';
 import type { BacklogMilestone, MilestoneInput } from '../types';
 
 export interface MilestoneDialogProps {
@@ -27,6 +28,7 @@ export function MilestoneDialog({
   onSave,
   onDelete,
 }: MilestoneDialogProps) {
+  const { t } = useI18n();
   const [name, setName] = useState('');
   const [estimatedStart, setEstimatedStart] = useState(() => formatDateOffset(0));
   const [estimatedFinish, setEstimatedFinish] = useState(() => formatDateOffset(13));
@@ -59,16 +61,16 @@ export function MilestoneDialog({
     event.preventDefault();
     const trimmed = name.trim();
     if (!trimmed) {
-      setError('Sprint name is required.');
+      setError(t('backlog.milestoneDialog.nameRequired'));
       nameInputRef.current?.focus();
       return;
     }
     if (!estimatedStart || !estimatedFinish) {
-      setError('Start and end dates are required.');
+      setError(t('backlog.milestoneDialog.datesRequired'));
       return;
     }
     if (estimatedFinish < estimatedStart) {
-      setError('End date must be on or after the start date.');
+      setError(t('backlog.milestoneDialog.endAfterStart'));
       return;
     }
 
@@ -86,7 +88,7 @@ export function MilestoneDialog({
       );
       onOpenChange(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to save sprint.');
+      setError(err instanceof Error ? err.message : t('backlog.milestoneDialog.saveError'));
     } finally {
       setSubmitting(false);
     }
@@ -101,7 +103,7 @@ export function MilestoneDialog({
       setConfirmingDelete(false);
       onOpenChange(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to delete sprint.');
+      setError(err instanceof Error ? err.message : t('backlog.milestoneDialog.deleteError'));
     } finally {
       setSubmitting(false);
     }
@@ -123,14 +125,14 @@ export function MilestoneDialog({
           <form onSubmit={handleSubmit}>
             <div className="backlog-dialog-header">
               <Dialog.Title className="backlog-dialog-title">
-                {milestone ? 'Edit Sprint' : 'New Sprint'}
+                {milestone ? t('backlog.milestoneDialog.editTitle') : t('backlog.milestoneDialog.newTitle')}
               </Dialog.Title>
               <Dialog.Close asChild>
                 <button
                   type="button"
                   className="backlog-search-clear"
                   style={{ position: 'static' }}
-                  aria-label="Close dialog"
+                  aria-label={t('backlog.milestoneDialog.closeDialog')}
                 >
                   <X size={16} strokeWidth={2} absoluteStrokeWidth aria-hidden="true" />
                 </button>
@@ -139,7 +141,7 @@ export function MilestoneDialog({
 
             <div className="backlog-dialog-body">
               <div className="backlog-field">
-                <label htmlFor="backlog-sprint-name">Sprint name</label>
+                <label htmlFor="backlog-sprint-name">{t('backlog.milestoneDialog.nameLabel')}</label>
                 <input
                   ref={nameInputRef}
                   id="backlog-sprint-name"
@@ -150,13 +152,13 @@ export function MilestoneDialog({
                   onChange={(e) => setName(e.target.value)}
                   aria-invalid={error ? 'true' : undefined}
                   aria-describedby={error ? 'backlog-sprint-error' : undefined}
-                  placeholder="e.g. Sprint 4"
+                  placeholder={t('backlog.milestoneDialog.namePlaceholder')}
                 />
               </div>
 
               <div className="backlog-form-row">
                 <div className="backlog-field">
-                  <label htmlFor="backlog-sprint-start">Start date</label>
+                  <label htmlFor="backlog-sprint-start">{t('backlog.milestoneDialog.startDateLabel')}</label>
                   <input
                     id="backlog-sprint-start"
                     name="estimatedStart"
@@ -167,7 +169,7 @@ export function MilestoneDialog({
                   />
                 </div>
                 <div className="backlog-field">
-                  <label htmlFor="backlog-sprint-end">End date</label>
+                  <label htmlFor="backlog-sprint-end">{t('backlog.milestoneDialog.endDateLabel')}</label>
                   <input
                     id="backlog-sprint-end"
                     name="estimatedFinish"
@@ -193,7 +195,7 @@ export function MilestoneDialog({
                     checked={closed}
                     onChange={(e) => setClosed(e.target.checked)}
                   />
-                  Mark sprint as closed
+                  {t('backlog.milestoneDialog.markClosed')}
                 </label>
               )}
 
@@ -204,8 +206,7 @@ export function MilestoneDialog({
                   aria-labelledby="backlog-delete-sprint-heading"
                 >
                   <p id="backlog-delete-sprint-heading" className="backlog-confirm-text">
-                    Delete &apos;{milestone.name}&apos;? Stories in this sprint will move back to
-                    Backlog.
+                    {t('backlog.milestoneDialog.deleteConfirm', { name: milestone.name })}
                   </p>
                   <div className="backlog-toolbar-group">
                     <button
@@ -223,7 +224,7 @@ export function MilestoneDialog({
                       disabled={submitting}
                       onClick={handleConfirmDelete}
                     >
-                      Confirm delete sprint
+                      {t('backlog.milestoneDialog.confirmDelete')}
                     </button>
                   </div>
                 </div>
@@ -248,7 +249,7 @@ export function MilestoneDialog({
                   disabled={submitting || confirmingDelete}
                   onClick={() => setConfirmingDelete(true)}
                 >
-                  Delete sprint
+                  {t('backlog.milestoneDialog.deleteSprint')}
                 </button>
               )}
               <div className="backlog-toolbar-group">
@@ -264,7 +265,7 @@ export function MilestoneDialog({
                   className="backlog-btn backlog-btn-primary"
                   disabled={submitting}
                 >
-                  {milestone ? 'Save sprint' : 'Create sprint'}
+                  {milestone ? t('backlog.milestoneDialog.saveSprint') : t('backlog.milestoneDialog.createSprint')}
                 </button>
               </div>
             </div>
