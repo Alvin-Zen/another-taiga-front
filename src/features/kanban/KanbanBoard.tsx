@@ -769,7 +769,7 @@ export function KanbanBoard({
                     type="button"
                     className="kanban-swimlane-toggle"
                     aria-expanded={!isCollapsed}
-                    aria-label={`${isCollapsed ? 'Expand' : 'Collapse'} swimlane ${lane.name}`}
+                    aria-label={`${isCollapsed ? t('kanban.expandSwimlane') : t('kanban.collapseSwimlane')} ${lane.name}`}
                     onClick={() => handleToggleSwimlane(lane.key, lane.name)}
                   >
                     <KanbanIcon

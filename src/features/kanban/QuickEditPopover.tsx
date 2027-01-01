@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import * as Popover from '@radix-ui/react-popover';
 import { Check } from 'lucide-react';
+import { useI18n } from '../../i18n';
 import { KanbanIcon } from './KanbanIcon';
 import { formatPoints, getMemberInitials } from './kanbanUtils';
 import type {
@@ -30,12 +31,19 @@ export interface QuickEditPopoverProps {
   onClose: (restoreFocus?: boolean) => void;
 }
 
-const PICKER_TITLES: Record<QuickPickerKind, string> = {
-  status: 'Set status (S)',
-  assignee: 'Assign member (A)',
-  points: 'Set story points (P)',
-  milestone: 'Move to sprint (M)',
-  epic: 'Link epic (E)',
+const PICKER_TITLE_KEYS: Record<
+  QuickPickerKind,
+  | 'kanban.picker.status'
+  | 'kanban.picker.assignee'
+  | 'kanban.picker.points'
+  | 'kanban.picker.milestone'
+  | 'kanban.picker.epic'
+> = {
+  status: 'kanban.picker.status',
+  assignee: 'kanban.picker.assignee',
+  points: 'kanban.picker.points',
+  milestone: 'kanban.picker.milestone',
+  epic: 'kanban.picker.epic',
 };
 
 /**
@@ -58,6 +66,7 @@ export function QuickEditPopover({
   onApplyPatch,
   onClose,
 }: QuickEditPopoverProps) {
+  const { t } = useI18n();
   const firstButtonRef = useRef<HTMLButtonElement | null>(null);
 
   const hasContent = Boolean(kind && story && anchorEl);
@@ -98,7 +107,7 @@ export function QuickEditPopover({
             align="start"
             sideOffset={6}
             data-testid={`quick-picker-${kind}`}
-            aria-label={`${PICKER_TITLES[kind]} for #${story.ref}`}
+            aria-label={`${t(PICKER_TITLE_KEYS[kind])} · #${story.ref}`}
             onEscapeKeyDown={(event) => {
               event.preventDefault();
               onClose(true);
@@ -108,7 +117,7 @@ export function QuickEditPopover({
             }}
           >
           <div className="kanban-popover-title">
-            {PICKER_TITLES[kind]} · #{story.ref}
+            {t(PICKER_TITLE_KEYS[kind])} · #{story.ref}
           </div>
 
           {kind === 'status' &&
@@ -150,7 +159,7 @@ export function QuickEditPopover({
                   )
                 }
               >
-                <span className="kanban-menu-label">Unassigned</span>
+                <span className="kanban-menu-label">{t('common.unassigned')}</span>
                 {story.assignedToId === null && <KanbanIcon icon={Check} size={14} weight={600} />}
               </button>
               {members.map((member) => (
@@ -213,7 +222,7 @@ export function QuickEditPopover({
                   )
                 }
               >
-                <span className="kanban-menu-label">No sprint (Backlog)</span>
+                <span className="kanban-menu-label">{t('kanban.picker.noSprint')}</span>
                 {story.milestoneId === null && <KanbanIcon icon={Check} size={14} weight={600} />}
               </button>
               {milestones.map((milestone) => (
@@ -250,7 +259,7 @@ export function QuickEditPopover({
                   )
                 }
               >
-                <span className="kanban-menu-label">No epic</span>
+                <span className="kanban-menu-label">{t('kanban.noEpic')}</span>
                 {story.epics.length === 0 && <KanbanIcon icon={Check} size={14} weight={600} />}
               </button>
               {epics.map((epic) => {

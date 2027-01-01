@@ -216,7 +216,7 @@ export function MilestoneDialog({
                       disabled={submitting}
                       onClick={handleCancelDelete}
                     >
-                      Cancel
+                      {t('common.cancel')}
                     </button>
                     <button
                       type="button"
@@ -258,7 +258,7 @@ export function MilestoneDialog({
                   className="backlog-btn"
                   onClick={() => onOpenChange(false)}
                 >
-                  Cancel
+                  {t('common.cancel')}
                 </button>
                 <button
                   type="submit"

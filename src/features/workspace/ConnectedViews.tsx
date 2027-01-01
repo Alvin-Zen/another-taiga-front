@@ -4,7 +4,7 @@ import { ExternalLink, RefreshCw } from 'lucide-react';
 import { Button, Icon } from '../../components/ui';
 import { isRtlLanguage, type RuntimeConfig } from '../../config/runtimeConfig';
 import { usePreferences } from '../../app/PreferencesContext';
-import { I18nProvider, t, type SupportedLocale } from '../../i18n';
+import { t, type SupportedLocale } from '../../i18n';
 import { useAuth } from '../auth';
 import {
   BacklogWorkspace,
@@ -556,9 +556,7 @@ export function ConnectedBacklogView({
 }
 
 export function ConnectedEpicsView({
-  config,
   locale,
-  languageTag,
   projectSlug,
   projectMeta,
   isProjectLoading,
@@ -647,17 +645,15 @@ export function ConnectedEpicsView({
           onRetry={handleRetryAll}
         />
       ) : (
-        <I18nProvider config={config} language={languageTag}>
-          <EpicsWorkspace
-            project={epicsData.epicsProject}
-            initialEpics={epicsData.epics}
-            initialDensity={density}
-            onDensityChange={setDensity}
-            embeddedInShell
-            activePeekRef={activePeekRef}
-            adapter={adapter}
-          />
-        </I18nProvider>
+        <EpicsWorkspace
+          project={epicsData.epicsProject}
+          initialEpics={epicsData.epics}
+          initialDensity={density}
+          onDensityChange={setDensity}
+          embeddedInShell
+          activePeekRef={activePeekRef}
+          adapter={adapter}
+        />
       )}
     </section>
   );

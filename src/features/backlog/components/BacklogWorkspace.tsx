@@ -780,7 +780,7 @@ export function BacklogWorkspace({
       {/* Single-row toolbar */}
       <header className="backlog-toolbar">
         <div className="backlog-toolbar-group">
-          <div role="group" aria-label="Planning layout" className="backlog-toolbar-group">
+          <div role="group" aria-label={t('backlog.planningLayout')} className="backlog-toolbar-group">
             <button
               type="button"
               className={`backlog-btn backlog-btn-icon-leading${
@@ -859,7 +859,7 @@ export function BacklogWorkspace({
             className="backlog-btn"
             onClick={() => setMilestoneDialogState({ open: true, milestone: null })}
           >
-            New sprint
+            {t('backlog.newSprint')}
           </button>
 
           <button
@@ -868,16 +868,16 @@ export function BacklogWorkspace({
             onClick={() => setCreateDialogOpen(true)}
           >
             <Plus size={14} strokeWidth={2} absoluteStrokeWidth aria-hidden="true" />
-            <span>New stories</span>
+            <span>{t('backlog.newStories')}</span>
           </button>
         </div>
       </header>
 
       <div className="backlog-stage">
         {selectedIds.size > 0 && (
-          <div className="backlog-bulk-bar" role="region" aria-label="Bulk selection actions">
+          <div className="backlog-bulk-bar" role="region" aria-label={t('backlog.bulkActionsLabel')}>
             <span className="backlog-tabular">
-              <strong>{selectedIds.size}</strong> selected
+              {t('backlog.selectedCount', { count: selectedIds.size })}
             </span>
             <div className="backlog-toolbar-group">
               {targetMilestone && (
@@ -893,7 +893,7 @@ export function BacklogWorkspace({
                     className="backlog-rtl-flip"
                     aria-hidden="true"
                   />
-                  <span>Move to {targetMilestone.name}</span>
+                  <span>{t('backlog.moveToTarget', { name: targetMilestone.name })}</span>
                 </button>
               )}
               <button
@@ -901,14 +901,14 @@ export function BacklogWorkspace({
                 className="backlog-btn"
                 onClick={() => handleBulkMoveSelected(null)}
               >
-                Move to Backlog
+                {t('backlog.moveToBacklog')}
               </button>
               <button
                 type="button"
                 className="backlog-btn"
                 onClick={() => setSelectedIds(new Set())}
               >
-                Clear
+                {t('backlog.clearSelection')}
               </button>
             </div>
           </div>
@@ -920,7 +920,7 @@ export function BacklogWorkspace({
             data-testid="backlog-split-grid"
           >
             {/* Left Pane: Unscheduled Backlog Pool */}
-            <section className="backlog-pane" aria-label="Backlog pool">
+            <section className="backlog-pane" aria-label={t('backlog.poolTitle')}>
               <div className="backlog-pane-header">
                 <div className="backlog-pane-title-group">
                   <h2 className="backlog-pane-title">{t('backlog.poolTitle')}</h2>
@@ -935,7 +935,7 @@ export function BacklogWorkspace({
                 project={project}
                 density={density}
                 containerMilestoneId={null}
-                label="Backlog stories"
+                label={t('backlog.backlogStoriesLabel')}
                 emptyText={t('backlog.emptyPool')}
                 selectedIds={selectedIds}
                 focusedRef={focusedRef}
@@ -951,11 +951,11 @@ export function BacklogWorkspace({
             </section>
 
             {/* Right Pane: Target Sprint Bucket + Per-Role Capacity Waterline Bar */}
-            <section className="backlog-pane" aria-label="Target sprint bucket">
+            <section className="backlog-pane" aria-label={t('backlog.targetSprintBucket')}>
               <div className="backlog-pane-header">
                 <div className="backlog-pane-title-group">
                   <h2 className="backlog-pane-title">
-                    {targetMilestone ? targetMilestone.name : 'No sprint selected'}
+                    {targetMilestone ? targetMilestone.name : t('backlog.noSprintSelected')}
                   </h2>
                   <span className="backlog-count-pill backlog-tabular">
                     {targetSprintStories.length}
@@ -964,7 +964,7 @@ export function BacklogWorkspace({
 
                 <div className="backlog-toolbar-group">
                   <select
-                    aria-label="Select target sprint"
+                    aria-label={t('backlog.selectTargetSprint')}
                     className="backlog-select"
                     value={targetMilestoneId !== null ? String(targetMilestoneId) : ''}
                     onChange={(e) =>
@@ -974,7 +974,7 @@ export function BacklogWorkspace({
                     {milestones.map((m) => (
                       <option key={m.id} value={m.id}>
                         {m.name}
-                        {m.closed ? ' (Closed)' : ''}
+                        {m.closed ? ` (${t('backlog.closed')})` : ''}
                       </option>
                     ))}
                   </select>
@@ -983,7 +983,7 @@ export function BacklogWorkspace({
                     <button
                       type="button"
                       className="backlog-btn"
-                      aria-label={`Edit sprint ${targetMilestone.name}`}
+                      aria-label={t('backlog.editSprintLabel', { name: targetMilestone.name })}
                       onClick={() =>
                         setMilestoneDialogState({
                           open: true,
@@ -1017,9 +1017,9 @@ export function BacklogWorkspace({
                 label={
                   targetMilestone
                     ? `${targetMilestone.name} stories`
-                    : 'Target sprint stories'
+                    : t('backlog.targetSprintStoriesLabel')
                 }
-                emptyText="Drag stories here or press M on any row to plan this sprint."
+                emptyText={t('backlog.emptyTargetSprint')}
                 selectedIds={selectedIds}
                 focusedRef={focusedRef}
                 focusRequestToken={focusRequestToken}
@@ -1065,12 +1065,12 @@ export function BacklogWorkspace({
                       <button
                         type="button"
                         className="backlog-btn"
-                        aria-label={`Edit sprint ${milestone.name}`}
+                        aria-label={t('backlog.editSprintLabel', { name: milestone.name })}
                         onClick={() =>
                           setMilestoneDialogState({ open: true, milestone })
                         }
                       >
-                        Edit sprint
+                        {t('backlog.editSprint')}
                       </button>
                     </div>
                     <RoleCapacityBar
@@ -1084,7 +1084,7 @@ export function BacklogWorkspace({
                       density={density}
                       containerMilestoneId={milestone.id}
                       label={`${milestone.name} stories`}
-                      emptyText="No stories scheduled in this sprint."
+                      emptyText={t('backlog.emptySprint')}
                       selectedIds={selectedIds}
                       focusedRef={focusedRef}
                       focusRequestToken={focusRequestToken}
@@ -1101,7 +1101,7 @@ export function BacklogWorkspace({
 
             <section
               className="backlog-section-card backlog-section-card-grow"
-              aria-label="Backlog pool"
+              aria-label={t('backlog.poolTitle')}
             >
               <div className="backlog-pane-header">
                 <div className="backlog-pane-title-group">
@@ -1116,7 +1116,7 @@ export function BacklogWorkspace({
                 project={project}
                 density={density}
                 containerMilestoneId={null}
-                label="Backlog stories"
+                label={t('backlog.backlogStoriesLabel')}
                 emptyText={t('backlog.emptyPool')}
                 selectedIds={selectedIds}
                 focusedRef={focusedRef}

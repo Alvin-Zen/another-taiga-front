@@ -29,7 +29,7 @@ import {
 } from '../components/ui';
 import { isEditableTarget } from '../features/command-palette';
 import type { ProjectSummary } from '../features/projects';
-import { t, type SupportedLocale } from '../i18n';
+import { t, translate, type SupportedLocale } from '../i18n';
 import { usePreferences } from './PreferencesContext';
 import './app-shell.css';
 
@@ -230,7 +230,10 @@ export function AppShell({
 
             {/* View switcher (Kanban / Backlog / Epics) */}
             {projectSlug && (
-              <nav className="shell-view-tabs" aria-label={locale === 'zh' ? '视图切换' : 'View switcher'}>
+              <nav
+                className="shell-view-tabs"
+                aria-label={translate(locale === 'zh' ? 'zh-Hans' : 'en', 'appShell.viewSwitcher')}
+              >
                 {VIEW_TABS.map((tab) => {
                   const isActive = activeView === tab.key;
                   return (

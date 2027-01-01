@@ -1,10 +1,28 @@
 import * as Dialog from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
 import { useRef } from 'react';
-import { useI18n } from '../../i18n';
+import { useI18n, type TranslationKey } from '../../i18n';
 import { SHORTCUT_DEFINITIONS } from './shortcuts';
 import type { ShortcutDefinition, ShortcutHelpDialogProps } from './types';
 import './command-palette.css';
+
+const SHORTCUT_LABEL_KEYS: Record<string, TranslationKey> = {
+  'command-palette': 'shortcutsHelp.items.commandPalette',
+  'toggle-sidebar': 'shortcutsHelp.items.toggleSidebar',
+  'create-story': 'shortcutsHelp.items.createStory',
+  'focus-filter': 'shortcutsHelp.items.focusFilter',
+  'shortcuts-help': 'shortcutsHelp.items.shortcutsHelp',
+  escape: 'shortcutsHelp.items.escape',
+  'cursor-next': 'shortcutsHelp.items.cursorNext',
+  'cursor-prev': 'shortcutsHelp.items.cursorPrev',
+  'toggle-peek': 'shortcutsHelp.items.togglePeek',
+  'open-detail': 'shortcutsHelp.items.openDetail',
+  'quick-status': 'shortcutsHelp.items.quickStatus',
+  'quick-assignee': 'shortcutsHelp.items.quickAssignee',
+  'quick-points': 'shortcutsHelp.items.quickPoints',
+  'quick-sprint': 'shortcutsHelp.items.quickSprint',
+  'quick-epic': 'shortcutsHelp.items.quickEpic',
+};
 
 const GROUP_ORDER: readonly {
   key: ShortcutDefinition['group'];
@@ -101,7 +119,9 @@ export function ShortcutHelpDialog({
                   <ul className="cp-help-list">
                     {items.map((item) => (
                       <li key={item.id} className="cp-help-row">
-                        <span className="cp-help-label">{item.label}</span>
+                        <span className="cp-help-label">
+                          {SHORTCUT_LABEL_KEYS[item.id] ? t(SHORTCUT_LABEL_KEYS[item.id]) : item.label}
+                        </span>
                         <kbd className="cp-kbd">{item.displayKeys}</kbd>
                       </li>
                     ))}
