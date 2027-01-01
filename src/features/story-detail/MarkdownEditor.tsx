@@ -4,8 +4,6 @@ import { EditorView, keymap, placeholder as cmPlaceholder } from '@codemirror/vi
 import { minimalSetup } from 'codemirror';
 import { Eye, Columns2, Pencil, Upload } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
 import { Button, Icon } from '../../components/ui';
 import { useI18n } from '../../i18n';
 import {
@@ -15,7 +13,7 @@ import {
   validateAttachmentFile,
 } from './attachmentValidation';
 import { createStoryAutocompleteExtension } from './markdownAutocomplete';
-import { sanitizePreviewUrl } from './markdownSanitize';
+import { MarkdownProse } from './MarkdownProse';
 import type { StoryAttachment, StoryReferenceOption, StoryUserRef } from './types';
 
 export type MarkdownViewMode = 'edit' | 'split' | 'preview';
@@ -66,6 +64,7 @@ export function MarkdownEditor({
   const editorHostRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const viewRef = useRef<EditorView | null>(null);
+  const focusOnMountRef = useRef(false);
   const onChangeRef = useRef(onChange);
   const onUploadRef = useRef(onUploadAttachment);
   const maxSizeRef = useRef(maxUploadFileSize);
@@ -233,6 +232,11 @@ export function MarkdownEditor({
     const view = new EditorView({ state, parent: host });
     viewRef.current = view;
 
+    if (focusOnMountRef.current) {
+      focusOnMountRef.current = false;
+      view.focus();
+    }
+
     return () => {
       view.destroy();
       viewRef.current = null;
@@ -327,6 +331,20 @@ export function MarkdownEditor({
     void handleFiles(selected);
   };
 
+  const handlePreviewClick = (event: React.MouseEvent<HTMLDivElement>) => {
+    if (viewMode !== 'preview' || disabled) return;
+    const target = event.target as HTMLElement | null;
+    if (target?.closest('a, button, input, select, textarea, label, [role="button"]')) {
+      return;
+    }
+    const selection = window.getSelection?.();
+    if (selection && selection.toString().length > 0) {
+      return;
+    }
+    focusOnMountRef.current = true;
+    setViewMode('edit');
+  };
+
   return (
     <div className="sd-editor" data-view-mode={viewMode}>
       <div className="sd-editor-toolbar">
@@ -407,47 +425,15 @@ export function MarkdownEditor({
         ) : null}
 
         {viewMode !== 'edit' ? (
-          <div className="sd-preview-pane scroll-contain" data-testid="story-markdown-preview">
+          <div
+            className="sd-preview-pane scroll-contain"
+            data-testid="story-markdown-preview"
+            data-editable={viewMode === 'preview' && !disabled ? 'true' : 'false'}
+            title={viewMode === 'preview' && !disabled ? 'Click to edit' : undefined}
+            onClick={handlePreviewClick}
+          >
             {value.length > 0 ? (
-              <div className="sd-prose">
-                <ReactMarkdown
-                  remarkPlugins={[remarkGfm]}
-                  urlTransform={(url, key) =>
-                    sanitizePreviewUrl(url, key === 'src' ? 'image' : 'link')
-                  }
-                  components={{
-                    a: ({ href, children }) => {
-                      const safeHref = href ? sanitizePreviewUrl(href, 'link') : '';
-                      if (!safeHref) {
-                        return <span>{children}</span>;
-                      }
-                      const isExternal = /^https?:\/\//i.test(safeHref);
-                      return (
-                        <a
-                          href={safeHref}
-                          target={isExternal ? '_blank' : undefined}
-                          rel={isExternal ? 'noopener noreferrer' : undefined}
-                        >
-                          {children}
-                        </a>
-                      );
-                    },
-                    img: ({ src, alt }) => {
-                      const safeSrc = src ? sanitizePreviewUrl(src, 'image') : '';
-                      if (!safeSrc) return null;
-                      return (
-                        <img
-                          src={safeSrc}
-                          alt={alt ?? ''}
-                          className="media-outline sd-prose-image"
-                        />
-                      );
-                    },
-                  }}
-                >
-                  {value}
-                </ReactMarkdown>
-              </div>
+              <MarkdownProse content={value} />
             ) : (
               <p className="sd-empty-copy">
                 {t('storyDetail.emptyPreview')}

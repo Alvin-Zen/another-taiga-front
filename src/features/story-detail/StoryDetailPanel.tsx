@@ -10,6 +10,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Avatar, Button, Icon, OccConflictDialog } from '../../components/ui';
 import { useI18n } from '../../i18n';
 import { MarkdownEditor } from './MarkdownEditor';
+import { MarkdownProse } from './MarkdownProse';
 import {
   OccConflictError,
   buildOccConflictFields,
@@ -415,7 +416,9 @@ export function StoryDetailPanel({
                 <h2 className="sd-section-title">{t('storyDetail.description')}</h2>
               </div>
               <MarkdownEditor
+                key={draft.id}
                 value={draft.description}
+                defaultViewMode={draft.description.trim().length > 0 ? 'preview' : 'edit'}
                 onChange={(nextDescription) =>
                   setDraft((prev) => ({ ...prev, description: nextDescription }))
                 }
@@ -520,7 +523,10 @@ export function StoryDetailPanel({
                           {formatTimestamp(comment.createdAt)}
                         </span>
                       </div>
-                      <p className="sd-comment-body">{comment.body}</p>
+                      <MarkdownProse
+                        content={comment.body}
+                        className="sd-prose-compact sd-comment-body"
+                      />
                     </li>
                   ))}
                 </ul>

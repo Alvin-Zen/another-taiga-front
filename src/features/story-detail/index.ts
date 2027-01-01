@@ -10,6 +10,11 @@ export {
   type AttachmentValidationResult,
 } from './attachmentValidation';
 export {
+  MarkdownProse,
+  normalizeSublistIndentForRender,
+  type MarkdownProseProps,
+} from './MarkdownProse';
+export {
   MarkdownEditor,
   type MarkdownEditorProps,
   type MarkdownViewMode,
