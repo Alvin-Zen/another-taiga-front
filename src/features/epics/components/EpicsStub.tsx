@@ -1,6 +1,6 @@
 import { ExternalLink, Layers } from 'lucide-react';
-import { Icon } from '../../components/ui';
-import { t, type SupportedLocale } from '../../i18n';
+import { Icon } from '../../../components/ui';
+import { t, type SupportedLocale } from '../../../i18n';
 
 export interface EpicsStubProps {
   projectSlug: string;
