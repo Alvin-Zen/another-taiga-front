@@ -242,6 +242,7 @@
 @container (max-width: 440px) {
   .peek-dock-placeholder {
     padding: var(--padding-card-md);
+    border-radius: var(--radius-card-md);
   }
 }
 

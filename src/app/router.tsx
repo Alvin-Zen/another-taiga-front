@@ -25,7 +25,7 @@ import {
 } from '../features/filters';
 import { PeekDock } from '../features/peek-drawer';
 import { buildLegacyTaigaUrl, useProjectBySlug, useProjects } from '../features/projects';
-import { StoryDetailStub } from '../features/story-detail/index.tsx';
+import { StoryDetailStub } from '../features/story-detail';
 import { normalizeLocale, t } from '../i18n';
 import { AppShell, type ShellViewKey } from './AppShell';
 import { LegacyRouteCard } from './LegacyRouteCard';

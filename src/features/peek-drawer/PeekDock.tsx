@@ -16,7 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { Button, Icon } from '../../components/ui';
-import { isEditableTarget } from '../command-palette';
+import { isEditableTarget, isNativeInteractiveControl } from '../command-palette';
 import { type SupportedLocale, t } from '../../i18n';
 import {
   PEEK_DOCK_DEFAULT_WIDTH,
@@ -103,9 +103,45 @@ function resolveDocumentDir(explicitDir?: 'ltr' | 'rtl'): 'ltr' | 'rtl' {
   return 'ltr';
 }
 
-function findStoryTriggerElement(storyRef: number): HTMLElement | null {
+function findStoryTriggerElement(
+  storyRef: number,
+  excludeContainer?: HTMLElement | null
+): HTMLElement | null {
   if (typeof document === 'undefined') return null;
-  return document.querySelector<HTMLElement>(`[data-story-ref="${storyRef}"]`);
+  const candidates = document.querySelectorAll<HTMLElement>(`[data-story-ref="${storyRef}"]`);
+  for (const candidate of candidates) {
+    if (excludeContainer && excludeContainer.contains(candidate)) {
+      continue;
+    }
+    return candidate;
+  }
+  return null;
+}
+
+function isSpaceInteractiveTarget(target: EventTarget | null): boolean {
+  if (isNativeInteractiveControl(target)) return true;
+  if (!(target instanceof Element) || typeof target.closest !== 'function') return false;
+  return Boolean(
+    target.closest(
+      '[role="option"], [role="tab"], [role="checkbox"], [role="radio"], [role="switch"], [role="menuitemcheckbox"], [role="menuitemradio"]'
+    )
+  );
+}
+
+function isInsideExternalDialog(target: EventTarget | null, ownDock: HTMLElement | null): boolean {
+  const candidates: (Element | null)[] = [];
+  if (target instanceof Element) candidates.push(target);
+  if (typeof document !== 'undefined' && document.activeElement instanceof Element) {
+    candidates.push(document.activeElement);
+  }
+  for (const el of candidates) {
+    if (!el || typeof el.closest !== 'function') continue;
+    const dialog = el.closest('[role="dialog"], [role="alertdialog"]');
+    if (dialog && dialog !== ownDock) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /**
@@ -151,7 +187,7 @@ export function PeekDock({
     if (active instanceof HTMLElement && active !== document.body) {
       triggerRef.current = active;
     } else {
-      triggerRef.current = findStoryTriggerElement(peekRef);
+      triggerRef.current = findStoryTriggerElement(peekRef, dockRef.current);
     }
     // Intentionally capture once when dock mounts
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -159,7 +195,7 @@ export function PeekDock({
 
   // Keep latest trigger updated if the user navigated to a different story card with J/K
   useEffect(() => {
-    const matchingCard = findStoryTriggerElement(peekRef);
+    const matchingCard = findStoryTriggerElement(peekRef, dockRef.current);
     if (matchingCard) {
       triggerRef.current = matchingCard;
     }
@@ -168,7 +204,7 @@ export function PeekDock({
   const restoreFocusAndClose = useCallback(() => {
     const targetToRestore =
       (triggerRef.current && triggerRef.current.isConnected ? triggerRef.current : null) ??
-      findStoryTriggerElement(peekRef);
+      findStoryTriggerElement(peekRef, dockRef.current);
     onClose();
     if (targetToRestore) {
       queueMicrotask(() => {
@@ -197,8 +233,10 @@ export function PeekDock({
   // Global J / K / Space / Esc shortcuts while Peek Dock is open
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
+      if (event.isComposing) return;
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       if (event.defaultPrevented) return;
+      if (isInsideExternalDialog(event.target, dockRef.current)) return;
 
       const key = event.key;
 
@@ -219,6 +257,7 @@ export function PeekDock({
       if (isEditableTarget(event.target)) return;
 
       if (key === ' ') {
+        if (isSpaceInteractiveTarget(event.target)) return;
         event.preventDefault();
         restoreFocusAndClose();
         return;

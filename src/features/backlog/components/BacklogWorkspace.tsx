@@ -454,8 +454,8 @@ export function BacklogWorkspace({
 
   useEffect(() => {
     if (!onVisibleStoryRefsChange) return;
-    onVisibleStoryRefsChange(stories.map((s) => s.ref));
-  }, [onVisibleStoryRefsChange, stories]);
+    onVisibleStoryRefsChange(visibleOrderedStories.map((s) => s.ref));
+  }, [onVisibleStoryRefsChange, visibleOrderedStories]);
 
   useEffect(() => {
     if (typeof activePeekRef === 'number') {

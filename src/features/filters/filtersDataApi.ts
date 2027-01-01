@@ -14,29 +14,60 @@ export const FilterStatusOptionSchema = z.object({
 
 export const FilterAssigneeOptionSchema = z.object({
   id: z.number().nullable(),
-  full_name: z.string().default('Unassigned'),
+  full_name: z
+    .string()
+    .nullable()
+    .optional()
+    .transform((value) => value ?? 'Unassigned'),
   count: z.number().int().nonnegative().default(0),
   photo: z.string().nullable().optional(),
 });
 
-export const FilterEpicOptionSchema = z.object({
-  id: z.number().nullable(),
-  ref: z.number().nullable().optional(),
-  name: z.string(),
-  color: z.string().nullable().optional(),
-  count: z.number().int().nonnegative().default(0),
-});
+export const FilterEpicOptionSchema = z
+  .object({
+    id: z.number().nullable(),
+    ref: z.number().nullable().optional(),
+    name: z.string().nullable().optional(),
+    subject: z.string().nullable().optional(),
+    color: z.string().nullable().optional(),
+    count: z.number().int().nonnegative().default(0),
+  })
+  .transform(
+    (
+      epic
+    ): {
+      id: number | null;
+      ref?: number | null;
+      name: string;
+      color?: string | null;
+      count: number;
+    } => ({
+      id: epic.id,
+      ...(epic.ref !== undefined ? { ref: epic.ref } : {}),
+      name: epic.name ?? epic.subject ?? (epic.ref ? `#${epic.ref}` : 'No epic'),
+      ...(epic.color !== undefined ? { color: epic.color } : {}),
+      count: epic.count,
+    })
+  );
 
 export const FilterSwimlaneOptionSchema = z.object({
   id: z.number().nullable(),
-  name: z.string(),
+  name: z
+    .string()
+    .nullable()
+    .optional()
+    .transform((value) => value ?? 'Default'),
   count: z.number().int().nonnegative().default(0),
   order: z.number().optional(),
 });
 
 export const FilterMilestoneOptionSchema = z.object({
   id: z.number().nullable(),
-  name: z.string(),
+  name: z
+    .string()
+    .nullable()
+    .optional()
+    .transform((value) => value ?? 'No sprint'),
   count: z.number().int().nonnegative().default(0),
   closed: z.boolean().optional(),
 });

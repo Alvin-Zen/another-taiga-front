@@ -40,6 +40,23 @@ describe('filters_data schema & URL cold-reload parsing', () => {
     expect(parsed.milestones).toEqual([]);
   });
 
+  it('tolerates null text fields and epic subject fallback from real Taiga 6 payloads', () => {
+    const parsed = UserStoryFiltersDataSchema.parse({
+      assigned_to: [{ id: null, full_name: null, count: 3 }],
+      epics: [
+        { id: 12, ref: 5, name: null, subject: 'Realtime WS', count: 2 },
+        { id: null, ref: null, name: null, subject: null, count: 1 },
+      ],
+      swimlanes: [{ id: null, name: null, count: 4 }],
+      milestones: [{ id: null, name: null, count: 2 }],
+    });
+    expect(parsed.assigned_to[0]?.full_name).toBe('Unassigned');
+    expect(parsed.epics[0]?.name).toBe('Realtime WS');
+    expect(parsed.epics[1]?.name).toBe('No epic');
+    expect(parsed.swimlanes[0]?.name).toBe('Default');
+    expect(parsed.milestones[0]?.name).toBe('No sprint');
+  });
+
   it('recovers gracefully from malformed URL query parameters', () => {
     const parsed = parseWorkspaceSearch({
       peek: 'not-a-valid-ref',

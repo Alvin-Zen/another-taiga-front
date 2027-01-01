@@ -237,4 +237,163 @@ describe('PeekDock integration', () => {
     expect(onNavigatePeek).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
   });
+
+  it('does not close on Space when focused on native buttons, links, or interactive ARIA roles', () => {
+    const onClose = vi.fn();
+
+    render(
+      <PeekDock
+        projectSlug="demo"
+        peekRef={42}
+        legacyUrl="https://project.will-will.win/project/demo/us/42"
+        locale="en"
+        visibleStoryRefs={[41, 42, 43]}
+        onNavigatePeek={vi.fn()}
+        onPromoteToFullPage={vi.fn()}
+        onClose={onClose}
+      >
+        <div>
+          <button type="button">Inner action</button>
+          <a href="#details">Details link</a>
+          <div role="menuitem" tabIndex={0}>
+            Menu item
+          </div>
+          <div role="option" tabIndex={0} aria-selected="false">
+            Option item
+          </div>
+          <div role="tab" tabIndex={0} aria-selected="true">
+            Tab item
+          </div>
+        </div>
+      </PeekDock>
+    );
+
+    const targets = [
+      screen.getByRole('button', { name: /Promote to Full Page/i }),
+      screen.getByRole('button', { name: /Previous story/i }),
+      screen.getByRole('button', { name: 'Inner action' }),
+      screen.getByRole('link', { name: 'Details link' }),
+      screen.getByRole('menuitem', { name: 'Menu item' }),
+      screen.getByRole('option', { name: 'Option item' }),
+      screen.getByRole('tab', { name: 'Tab item' }),
+    ];
+
+    for (const target of targets) {
+      target.focus();
+      fireEvent.keyDown(target, { key: ' ' });
+    }
+
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('bypasses Escape/J/K/Space during IME composition and inside external dialogs/alertdialogs', () => {
+    const onNavigatePeek = vi.fn();
+    const onClose = vi.fn();
+
+    render(
+      <div>
+        <div role="dialog" aria-label="Command palette">
+          <button type="button">Palette action</button>
+        </div>
+        <div role="alertdialog" aria-label="OCC conflict">
+          <button type="button">Resolve conflict</button>
+        </div>
+        <PeekDock
+          projectSlug="demo"
+          peekRef={42}
+          legacyUrl="https://project.will-will.win/project/demo/us/42"
+          locale="en"
+          visibleStoryRefs={[41, 42, 43]}
+          onNavigatePeek={onNavigatePeek}
+          onClose={onClose}
+        />
+      </div>
+    );
+
+    // IME composing ignores all dock shortcuts
+    for (const key of ['Escape', 'j', 'k', ' ']) {
+      fireEvent.keyDown(window, { key, isComposing: true });
+    }
+
+    // External dialog / alertdialog traps all dock shortcuts
+    const paletteBtn = screen.getByRole('button', { name: 'Palette action' });
+    paletteBtn.focus();
+    for (const key of ['Escape', 'j', 'k', ' ']) {
+      fireEvent.keyDown(paletteBtn, { key });
+    }
+
+    const occBtn = screen.getByRole('button', { name: 'Resolve conflict' });
+    occBtn.focus();
+    for (const key of ['Escape', 'j', 'k', ' ']) {
+      fireEvent.keyDown(occBtn, { key });
+    }
+
+    expect(onNavigatePeek).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('still allows Escape/J/K/Space inside narrow-mode PeekDock own role="dialog"', () => {
+    mockViewportWidth(768);
+    const onNavigatePeek = vi.fn();
+    const onClose = vi.fn();
+
+    render(
+      <PeekDock
+        projectSlug="demo"
+        peekRef={42}
+        legacyUrl="https://project.will-will.win/project/demo/us/42"
+        locale="en"
+        visibleStoryRefs={[41, 42, 43]}
+        onNavigatePeek={onNavigatePeek}
+        onClose={onClose}
+      >
+        <div data-testid="dock-body-text" tabIndex={-1}>
+          Body content
+        </div>
+      </PeekDock>
+    );
+
+    const bodyText = screen.getByTestId('dock-body-text');
+    bodyText.focus();
+    fireEvent.keyDown(bodyText, { key: 'j' });
+    expect(onNavigatePeek).toHaveBeenCalledWith(43);
+
+    fireEvent.keyDown(bodyText, { key: ' ' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    fireEvent.keyDown(bodyText, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it('skips [data-story-ref] nodes inside the Dock itself when restoring focus on close', async () => {
+    const onClose = vi.fn();
+
+    render(
+      <div>
+        <PeekDock
+          projectSlug="demo"
+          peekRef={42}
+          legacyUrl="https://project.will-will.win/project/demo/us/42"
+          locale="en"
+          onClose={onClose}
+        >
+          <article data-story-ref="42" tabIndex={-1} data-testid="inner-story-panel">
+            Inner detail panel
+          </article>
+        </PeekDock>
+        <button type="button" data-story-ref="42" data-testid="board-card">
+          Board card #42
+        </button>
+      </div>
+    );
+
+    const boardCard = screen.getByTestId('board-card');
+    const innerPanel = screen.getByTestId('inner-story-panel');
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    await Promise.resolve();
+    expect(document.activeElement).toBe(boardCard);
+    expect(document.activeElement).not.toBe(innerPanel);
+  });
 });

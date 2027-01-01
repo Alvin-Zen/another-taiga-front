@@ -751,4 +751,51 @@ describe('BacklogWorkspace', () => {
       expect(screen.getByRole('status')).toHaveTextContent(/Failed to save order for Backlog/i);
     });
   });
+
+  it('reports filtered and ordered visible story refs via onVisibleStoryRefsChange', () => {
+    const onVisibleStoryRefsChange = vi.fn();
+    const storiesWithOtherSprint: BacklogStory[] = [
+      ...mockStories,
+      {
+        id: 4,
+        ref: 13,
+        subject: 'Sprint 4 planning item',
+        status: 101,
+        milestone: 502,
+        backlogOrder: 0,
+        sprintOrder: 10,
+        assignedTo: null,
+        points: {},
+        epics: [],
+        isBlocked: false,
+        version: 1,
+      },
+    ];
+
+    render(
+      <BacklogWorkspace
+        project={mockProject}
+        initialStories={storiesWithOtherSprint}
+        initialMilestones={mockMilestones}
+        defaultViewMode="split"
+        defaultTargetMilestoneId={501}
+        onVisibleStoryRefsChange={onVisibleStoryRefsChange}
+      />
+    );
+
+    // Split mode order: backlogStories first ([10, 11]), then target sprint 501 stories ([12]); #13 in sprint 502 is excluded
+    const splitRefs = onVisibleStoryRefsChange.mock.calls.at(-1)?.[0] as number[];
+    expect(splitRefs).toEqual([10, 11, 12]);
+
+    // Switching to single list mode orders sprint groups first ([12, 13]), then backlog ([10, 11])
+    fireEvent.click(screen.getByRole('button', { name: /Single list/i }));
+    const singleRefs = onVisibleStoryRefsChange.mock.calls.at(-1)?.[0] as number[];
+    expect(singleRefs).toEqual([12, 13, 10, 11]);
+
+    // Filtering narrows the reported visible sequence to matching cards only
+    const searchInput = screen.getByRole('searchbox', { name: /Filter stories/i });
+    fireEvent.change(searchInput, { target: { value: '#12' } });
+    const filteredRefs = onVisibleStoryRefsChange.mock.calls.at(-1)?.[0] as number[];
+    expect(filteredRefs).toEqual([12]);
+  });
 });
