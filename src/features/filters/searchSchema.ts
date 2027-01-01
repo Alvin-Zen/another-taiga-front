@@ -1,0 +1,84 @@
+import { z } from 'zod';
+
+/**
+ * Fault-tolerant URL search param schema for `@tanstack/react-router` (ADR-0001 §4.3).
+ * Every parameter uses `.catch()` so stale or malformed deep links gracefully degrade
+ * instead of crashing the route.
+ */
+export const WorkspaceSearchSchema = z.object({
+  peek: z
+    .string()
+    .regex(/^us-\d+$/)
+    .optional()
+    .catch(undefined),
+  q: z.string().max(200).optional().catch(undefined),
+  status: z.string().max(64).optional().catch(undefined),
+  assignee: z.string().max(64).optional().catch(undefined),
+  epic: z.string().max(64).optional().catch(undefined),
+  swimlane: z.string().max(64).optional().catch(undefined),
+  milestone: z.string().max(64).optional().catch(undefined),
+  mode: z.enum(['list', 'split']).optional().catch(undefined),
+});
+
+export type WorkspaceSearch = z.infer<typeof WorkspaceSearchSchema>;
+
+export const LoginSearchSchema = z.object({
+  next: z.string().max(500).optional().catch(undefined),
+});
+
+export type LoginSearch = z.infer<typeof LoginSearchSchema>;
+
+/**
+ * Validates and parses a raw search record into `WorkspaceSearch`.
+ */
+export function parseWorkspaceSearch(search: Record<string, unknown>): WorkspaceSearch {
+  const result = WorkspaceSearchSchema.safeParse(search);
+  return result.success ? result.data : {};
+}
+
+/**
+ * Validates and parses `/login` search params.
+ */
+export function parseLoginSearch(search: Record<string, unknown>): LoginSearch {
+  const result = LoginSearchSchema.safeParse(search);
+  return result.success ? result.data : {};
+}
+
+/**
+ * Sanitizes `?next=` redirect targets to safe same-origin relative paths.
+ * Blocks protocol-relative URLs (`//evil.com`), schemes (`https:`), and backslashes.
+ */
+export function sanitizeNextPath(raw?: string | null, fallback = '/'): string {
+  if (!raw) return fallback;
+  const trimmed = raw.trim();
+  if (!trimmed.startsWith('/')) return fallback;
+  if (trimmed.startsWith('//')) return fallback;
+  if (trimmed.includes('://') || trimmed.includes('\\')) return fallback;
+  if (trimmed.startsWith('/login')) return fallback;
+  return trimmed;
+}
+
+/**
+ * Extracts a positive integer story ref from a `?peek=us-42` parameter.
+ */
+export function parsePeekStoryRef(peek?: string | null): number | null {
+  if (!peek) return null;
+  const match = /^us-(\d+)$/.exec(peek.trim());
+  if (!match) return null;
+  const value = Number.parseInt(match[1], 10);
+  return Number.isFinite(value) && value > 0 ? value : null;
+}
+
+/**
+ * Counts active filter params excluding UI navigation keys (`peek`, `mode`).
+ */
+export function countActiveFilters(search: WorkspaceSearch): number {
+  let count = 0;
+  if (search.q && search.q.trim().length > 0) count += 1;
+  if (search.status) count += 1;
+  if (search.assignee) count += 1;
+  if (search.epic) count += 1;
+  if (search.swimlane) count += 1;
+  if (search.milestone) count += 1;
+  return count;
+}

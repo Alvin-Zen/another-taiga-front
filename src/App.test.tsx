@@ -1,10 +1,15 @@
-import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { render, screen, waitFor } from '@testing-library/react';
+import { createMemoryHistory } from '@tanstack/react-router';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { App } from './App';
 import { RuntimeConfigSchema } from './config/runtimeConfig';
 
-describe('App runtime bootstrap shell', () => {
-  it('renders verified runtime config values', () => {
+describe('App root router shell', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
+  it('redirects unauthenticated root route to /login with runtime config mode', async () => {
     const config = RuntimeConfigSchema.parse({
       api: 'https://taiga.example.com/api/v1/',
       eventsUrl: 'wss://taiga.example.com/events',
@@ -14,13 +19,12 @@ describe('App runtime bootstrap shell', () => {
       maxUploadFileSize: 5242880,
     });
 
-    render(<App config={config} />);
+    const history = createMemoryHistory({ initialEntries: ['/'] });
+    render(<App config={config} history={history} />);
 
-    expect(screen.getByText('Runtime Config Verified')).toBeInTheDocument();
-    expect(screen.getByText('https://taiga.example.com/api/v1/')).toBeInTheDocument();
-    expect(screen.getByText('wss://taiga.example.com/events')).toBeInTheDocument();
-    expect(screen.getByText('ldap')).toBeInTheDocument();
-    expect(screen.getByText('Enabled')).toBeInTheDocument();
-    expect(screen.getByText('5242880 bytes')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Sign in to Taiga' })).toBeInTheDocument();
+    });
+    expect(screen.getByText('LDAP Login')).toBeInTheDocument();
   });
 });

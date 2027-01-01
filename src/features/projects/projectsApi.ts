@@ -1,0 +1,87 @@
+import ky from 'ky';
+import { z } from 'zod';
+import { deriveLegacyOrigin, normalizeApiBaseUrl } from '../auth/authApi';
+import {
+  ProjectDetailSchema,
+  ProjectSummarySchema,
+  type ProjectDetail,
+  type ProjectMetadataCacheEntry,
+  type ProjectSummary,
+} from './types';
+
+function buildAuthHeaders(authToken?: string | null): Record<string, string> {
+  if (!authToken) return {};
+  return { Authorization: `Bearer ${authToken}` };
+}
+
+export async function fetchProjectsList(
+  apiBaseUrl: string,
+  authToken?: string | null,
+  memberId?: number | null
+): Promise<ProjectSummary[]> {
+  const url = `${normalizeApiBaseUrl(apiBaseUrl)}/projects`;
+  const searchParams: Record<string, string> = {};
+  if (memberId && Number.isFinite(memberId)) {
+    searchParams.member = String(memberId);
+  }
+  const raw = await ky
+    .get(url, {
+      headers: buildAuthHeaders(authToken),
+      searchParams,
+      timeout: 15_000,
+    })
+    .json<unknown>();
+  return z.array(ProjectSummarySchema).parse(raw);
+}
+
+export async function fetchProjectBySlug(
+  apiBaseUrl: string,
+  slug: string,
+  authToken?: string | null
+): Promise<ProjectDetail> {
+  const url = `${normalizeApiBaseUrl(apiBaseUrl)}/projects/by_slug`;
+  const raw = await ky
+    .get(url, {
+      headers: buildAuthHeaders(authToken),
+      searchParams: { slug },
+      timeout: 15_000,
+    })
+    .json<unknown>();
+  return ProjectDetailSchema.parse(raw);
+}
+
+export function buildProjectMetadataDictionary(project: ProjectDetail): ProjectMetadataCacheEntry {
+  const pointsById: ProjectMetadataCacheEntry['pointsById'] = {};
+  for (const pt of project.points) {
+    pointsById[String(pt.id)] = pt;
+  }
+
+  const statusesById: ProjectMetadataCacheEntry['statusesById'] = {};
+  for (const status of project.us_statuses) {
+    statusesById[String(status.id)] = status;
+  }
+
+  const membersById: ProjectMetadataCacheEntry['membersById'] = {};
+  for (const member of project.members) {
+    membersById[String(member.id)] = member;
+  }
+
+  const computableRoles = project.roles.filter((role) => role.computable);
+
+  return {
+    project,
+    pointsById,
+    statusesById,
+    membersById,
+    computableRoles,
+  };
+}
+
+/**
+ * Builds the exact Legacy Taiga deep-link URL preserving the current pathname & search query.
+ */
+export function buildLegacyTaigaUrl(apiBaseUrl: string, currentPath: string): string {
+  const origin = deriveLegacyOrigin(apiBaseUrl);
+  const normalizedPath = currentPath.startsWith('/') ? currentPath : `/${currentPath}`;
+  return `${origin}${normalizedPath}`;
+}

@@ -1,0 +1,61 @@
+import { describe, expect, it } from 'vitest';
+import {
+  parsePeekStoryRef,
+  parseWorkspaceSearch,
+  sanitizeNextPath,
+} from '../filters/searchSchema';
+import { buildLegacyTaigaUrl, buildProjectMetadataDictionary } from './projectsApi';
+import type { ProjectDetail } from './types';
+
+describe('projects metadata cache & Legacy URL builder', () => {
+  it('builds indexed metadata dictionary and computableRoles', () => {
+    const project: ProjectDetail = {
+      id: 3,
+      name: 'another-taiga-front',
+      slug: 'another-taiga-front',
+      description: '',
+      is_kanban_activated: true,
+      is_backlog_activated: true,
+      is_epics_activated: true,
+      is_issues_activated: false,
+      is_wiki_activated: false,
+      roles: [
+        { id: 10, name: 'Front', slug: 'front', computable: true },
+        { id: 11, name: 'Stakeholder', slug: 'stakeholder', computable: false },
+      ],
+      points: [
+        { id: 1, name: '?', value: null },
+        { id: 2, name: '3', value: 3 },
+      ],
+      us_statuses: [{ id: 100, name: 'Ready', slug: 'ready' }],
+      members: [{ id: 7, username: 'alice', full_name_display: 'Alice' }],
+    };
+
+    const dict = buildProjectMetadataDictionary(project);
+    expect(dict.pointsById['2'].value).toBe(3);
+    expect(dict.statusesById['100'].name).toBe('Ready');
+    expect(dict.membersById['7'].full_name_display).toBe('Alice');
+    expect(dict.computableRoles.map((r) => r.slug)).toEqual(['front']);
+  });
+
+  it('builds exact Legacy Taiga deep-link URL preserving path and search', () => {
+    expect(
+      buildLegacyTaigaUrl('https://project.will-will.win/api/v1/', '/project/demo/kanban?status=1')
+    ).toBe('https://project.will-will.win/project/demo/kanban?status=1');
+  });
+
+  it('gracefully strips malformed search params via .catch()', () => {
+    const parsed = parseWorkspaceSearch({
+      peek: 'not-a-valid-ref',
+      mode: 'unknown-mode',
+      q: 'kanban',
+    });
+    expect(parsed.peek).toBeUndefined();
+    expect(parsed.mode).toBeUndefined();
+    expect(parsed.q).toBe('kanban');
+    expect(parsePeekStoryRef('us-42')).toBe(42);
+    expect(parsePeekStoryRef('invalid')).toBeNull();
+    expect(sanitizeNextPath('https://evil.example')).toBe('/');
+    expect(sanitizeNextPath('/project/demo/backlog')).toBe('/project/demo/backlog');
+  });
+});
