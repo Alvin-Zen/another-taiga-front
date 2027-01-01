@@ -1,6 +1,8 @@
 /* Backlog Workspace Styles — Clean-Room, OKLCH Tokens, DESIGN.md §3–§7.2 */
 
-.backlog-root {
+.backlog-root,
+.backlog-dialog-content,
+.backlog-picker {
   --bl-surface-canvas: var(--surface-canvas, oklch(0.985 0.002 260));
   --bl-surface-panel: var(--surface-panel, oklch(0.995 0.001 260));
   --bl-surface-card: var(--surface-card, oklch(1 0 0));
@@ -35,7 +37,9 @@
   --bl-item-gap: var(--card-gap, 6px);
   --bl-control-h: var(--control-h, 28px);
   --bl-avatar-size: var(--avatar-size, 20px);
+}
 
+.backlog-root {
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -56,7 +60,11 @@
 }
 
 [data-theme='dark'] .backlog-root,
-.backlog-root[data-theme='dark'] {
+.backlog-root[data-theme='dark'],
+[data-theme='dark'] .backlog-dialog-content,
+.backlog-dialog-content[data-theme='dark'],
+[data-theme='dark'] .backlog-picker,
+.backlog-picker[data-theme='dark'] {
   --bl-surface-canvas: var(--surface-canvas, oklch(0.165 0.01 260));
   --bl-surface-panel: var(--surface-panel, oklch(0.19 0.011 260));
   --bl-surface-card: var(--surface-card, oklch(0.205 0.012 260));
@@ -148,7 +156,7 @@
 
 .backlog-btn-active {
   background-color: var(--bl-surface-selected);
-  color: var(--bl-accent);
+  color: var(--color-accent-text, var(--bl-accent));
 }
 
 .backlog-btn-danger {
@@ -792,7 +800,7 @@
   flex-direction: column;
   background-color: var(--bl-surface-popover);
   border: 1px solid transparent;
-  box-shadow: var(--bl-shadow-border);
+  box-shadow: var(--shadow-popover, var(--bl-shadow-border));
   border-radius: var(--bl-radius-panel);
   overflow: hidden;
   transform-origin: top center;
@@ -858,7 +866,7 @@
   position: fixed;
   inset: 0;
   z-index: 60;
-  background-color: oklch(0 0 0 / 0.35);
+  background-color: var(--surface-scrim, oklch(0 0 0 / 0.35));
 }
 
 .backlog-dialog-content {
@@ -874,7 +882,7 @@
   background-color: var(--bl-surface-popover);
   color: var(--bl-text-primary);
   border: 1px solid transparent;
-  box-shadow: var(--bl-shadow-border);
+  box-shadow: var(--shadow-dialog, var(--bl-shadow-border));
   border-radius: var(--bl-radius-dialog);
   overflow: hidden;
 }

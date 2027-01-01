@@ -3,6 +3,7 @@ import * as Dialog from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
 import { useI18n } from '../../../i18n';
 import type { BacklogMilestone, BacklogStatus } from '../types';
+import '../backlog.css';
 
 export interface StoryCreateDialogProps {
   open: boolean;
