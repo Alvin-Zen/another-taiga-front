@@ -18,6 +18,7 @@
 }
 
 .cp-overlay[data-state='closed'] {
+  pointer-events: none;
   animation: cp-fade-out 150ms ease-out forwards;
 }
 
@@ -65,6 +66,7 @@
 }
 
 .cp-dialog-shell[data-state='closed'] {
+  pointer-events: none;
   animation: cp-palette-exit 150ms ease-out forwards;
 }
 
@@ -130,6 +132,7 @@
 }
 
 .cp-help-shell[data-state='closed'] {
+  pointer-events: none;
   animation: cp-modal-exit 150ms ease-out forwards;
 }
 

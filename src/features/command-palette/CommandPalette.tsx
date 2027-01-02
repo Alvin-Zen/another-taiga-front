@@ -14,7 +14,7 @@ import {
   SlidersHorizontal,
   Sun,
 } from 'lucide-react';
-import { useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { switchThemeInstant } from './shortcuts';
 import type { CommandPaletteProps, DensityMode, WorkspaceView } from './types';
 import './command-palette.css';
@@ -33,9 +33,11 @@ const DENSITY_LABELS: Record<DensityMode, string> = {
 /**
  * Zero-latency global Cmd/Ctrl+K command palette (`cmdk` + Radix Dialog).
  *
- * Motion contract (DESIGN.md §5):
+ * Close & focus contract (US-#23):
  * - Opens in 0ms (no enter animation).
- * - Exits in 150ms ease-out (`opacity: 0`, `scale(0.97)`).
+ * - Unmounts cleanly on close (`if (!open) return null`) so Escape never leaves
+ *   a semi-transparent ghost overlay or traps focus inside `.cp-input` while
+ *   blocking follow-up global shortcuts such as `?`.
  * - Restores focus to the exact previously focused element on close.
  */
 export function CommandPalette({
@@ -63,6 +65,25 @@ export function CommandPalette({
 }: CommandPaletteProps) {
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const wasOpenRef = useRef(open);
+
+  const restorePreviousFocus = useCallback((event?: Event) => {
+    const previous = previousFocusRef.current;
+    if (previous && previous.isConnected && typeof previous.focus === 'function') {
+      event?.preventDefault();
+      previous.focus();
+      previousFocusRef.current = null;
+    } else {
+      previousFocusRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    if (wasOpenRef.current && !open) {
+      restorePreviousFocus();
+    }
+    wasOpenRef.current = open;
+  }, [open, restorePreviousFocus]);
 
   const runAndClose = (action: () => void) => {
     action();
@@ -87,13 +108,18 @@ export function CommandPalette({
   };
 
   const handleCloseAutoFocus = (event: Event) => {
-    const previous = previousFocusRef.current;
-    if (previous && previous.isConnected && typeof previous.focus === 'function') {
-      event.preventDefault();
-      previous.focus();
-      previousFocusRef.current = null;
-    }
+    restorePreviousFocus(event);
   };
+
+  const handleEscapeKeyDown = (event: KeyboardEvent) => {
+    // Prevent cascading Escape to background overlays (e.g. Peek Dock) and close immediately.
+    event.preventDefault();
+    onOpenChange(false);
+  };
+
+  if (!open) {
+    return null;
+  }
 
   const nextTheme = theme === 'dark' ? 'light' : 'dark';
   const nextDensity: DensityMode = density === 'compact' ? 'comfortable' : 'compact';
@@ -106,6 +132,7 @@ export function CommandPalette({
           className="cp-dialog-shell"
           onOpenAutoFocus={handleOpenAutoFocus}
           onCloseAutoFocus={handleCloseAutoFocus}
+          onEscapeKeyDown={handleEscapeKeyDown}
         >
           <Dialog.Title className="cp-sr-only">Command Palette</Dialog.Title>
           <Dialog.Description className="cp-sr-only">

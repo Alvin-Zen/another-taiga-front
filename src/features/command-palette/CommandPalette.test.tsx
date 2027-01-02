@@ -1,8 +1,9 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import fs from 'node:fs';
 import path from 'node:path';
+import { useState } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { CommandPalette, ShortcutHelpDialog } from './index';
+import { CommandPalette, ShortcutHelpDialog, useGlobalShortcuts } from './index';
 
 afterEach(() => {
   cleanup();
@@ -150,10 +151,75 @@ describe('CommandPalette', () => {
     trigger.remove();
   });
 
+  it('closes immediately on Escape (both with query and empty), unmounts overlay/dialog, and lets ? open help immediately', () => {
+    function Harness() {
+      const [paletteOpen, setPaletteOpen] = useState(false);
+      const [helpOpen, setHelpOpen] = useState(false);
+
+      useGlobalShortcuts({
+        isPaletteOpen: paletteOpen,
+        isHelpOpen: helpOpen,
+        onTogglePalette: () => setPaletteOpen((prev) => !prev),
+        onToggleHelp: () => setHelpOpen((prev) => !prev),
+      });
+
+      return (
+        <>
+          <button type="button">Toolbar Trigger</button>
+          <CommandPalette
+            open={paletteOpen}
+            onOpenChange={setPaletteOpen}
+            stories={stories}
+            projects={projects}
+            currentProjectSlug="core-app"
+            currentView="kanban"
+          />
+          <ShortcutHelpDialog open={helpOpen} onOpenChange={setHelpOpen} />
+        </>
+      );
+    }
+
+    render(<Harness />);
+    const trigger = screen.getByRole('button', { name: 'Toolbar Trigger' });
+    trigger.focus();
+
+    // Scenario A: open with Ctrl+K, type query "astar", press Escape, then immediately press ?
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+    const inputA = screen.getByRole('combobox', { name: 'Search commands and stories' });
+    fireEvent.change(inputA, { target: { value: 'astar' } });
+    fireEvent.keyDown(inputA, { key: 'Escape' });
+
+    expect(screen.queryByRole('dialog', { name: 'Command Palette' })).not.toBeInTheDocument();
+    expect(document.querySelectorAll('.cp-overlay')).toHaveLength(0);
+    expect(document.querySelectorAll('.cp-dialog-shell')).toHaveLength(0);
+    expect(trigger).toHaveFocus();
+
+    fireEvent.keyDown(trigger, { key: '?', shiftKey: true });
+    expect(screen.getByRole('dialog', { name: 'Keyboard Shortcuts' })).toBeInTheDocument();
+
+    // Close help dialog before Scenario B
+    fireEvent.click(screen.getByRole('button', { name: 'Close keyboard shortcuts' }));
+    trigger.focus();
+
+    // Scenario B: open with Ctrl+K, empty input, press Escape, verify immediate full unmount
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+    const inputB = screen.getByRole('combobox', { name: 'Search commands and stories' });
+    expect(inputB).toHaveValue('');
+    fireEvent.keyDown(inputB, { key: 'Escape' });
+
+    expect(screen.queryByRole('dialog', { name: 'Command Palette' })).not.toBeInTheDocument();
+    expect(document.querySelectorAll('.cp-overlay')).toHaveLength(0);
+    expect(document.querySelectorAll('.cp-dialog-shell')).toHaveLength(0);
+    expect(trigger).toHaveFocus();
+  });
+
   it('enforces 0ms open / 150ms ease-out exit and craft invariants in CSS', () => {
     const cssPath = path.resolve(__dirname, 'command-palette.css');
     const css = fs.readFileSync(cssPath, 'utf8');
 
+    expect(css).toMatch(/\.cp-overlay\[data-state='closed'\][\s\S]*?pointer-events:\s*none;/);
+    expect(css).toMatch(/\.cp-dialog-shell\[data-state='closed'\][\s\S]*?pointer-events:\s*none;/);
+    expect(css).toMatch(/\.cp-help-shell\[data-state='closed'\][\s\S]*?pointer-events:\s*none;/);
     expect(css).toMatch(/\.cp-dialog-shell\[data-state='open'\][\s\S]*?animation:\s*none/);
     expect(css).toMatch(/\.cp-dialog-shell\[data-state='closed'\][\s\S]*?150ms\s+ease-out/);
     expect(css).toContain('overscroll-behavior: contain');
